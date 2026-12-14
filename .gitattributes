@@ -1,3 +1,2 @@
 # OpenVFX verifies these files byte for byte, including on Windows.
 /engine/vfx/** -text whitespace=cr-at-eol linguist-vendored
-/tools/vfx.mjs -text whitespace=cr-at-eol linguist-vendored

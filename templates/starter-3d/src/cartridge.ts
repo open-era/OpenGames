@@ -47,11 +47,7 @@ export const cartridge = defineGame({
   inspect: inspectStarterWorld3D,
   setupRenderer: setupStarterRenderer3D,
   render: renderStarter3D,
-  disposeRenderer: (r) => {
-    r.portTrail.dispose();
-    r.starboardTrail.dispose();
-    r.stage.dispose();
-  },
+  disposeRenderer: (r) => r.stage.dispose(),
   mountHud: mountStarterHud3D,
   visualMetrics: (_world, r) => r.stage.getVisualMetrics(),
   onAudio: (events, audio) => {

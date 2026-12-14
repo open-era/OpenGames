@@ -215,6 +215,10 @@ test('audit.mjs: enforces global rules, pure-sim rules, and line-length discipli
   assert.ok(codes.has('PURE_SIM_NO_WALL_CLOCK'));
   assert.ok(codes.has('PURE_SIM_NO_BROWSER_GLOBAL'));
   assert.ok(codes.has('PURE_SIM_FORBIDDEN_IMPORT'));
+  for (const from of ['@engine/vfx', '@engine/vfx/core/player.ts', '../vfx/pickup.ts']) {
+    const result = scanTsSource(`import { play } from '${from}';`, 'src/content/events.ts');
+    assert.ok(result.violations.some(v => v.code === 'PURE_SIM_FORBIDDEN_IMPORT'), from);
+  }
 
   // Line length warning (>750) and hard failure (>900)
   const nearLimit = Array.from({ length: 760 }, (_, i) => `export const c${i} = ${i};`).join('\n');

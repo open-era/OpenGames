@@ -1,12 +1,11 @@
-import { getArtStyleRecipe, type GameMeta, type RenderFrameContext } from '@engine';
+import { getArtStyleRecipe, getRuntimeVfxDensity, type GameMeta, type RenderFrameContext } from '@engine';
+import { defineEffect, type Handle } from '@engine/vfx';
 import {
   createStage3D,
-  createTrailRibbon3D,
   hasEmbeddedAsset,
   loadNormalizedGlb,
   THREE,
   type Stage3D,
-  type TrailRibbon3D,
 } from '@engine/3d';
 import type { StarterEvent, StarterWorld3D } from '../sim/world.ts';
 import {
@@ -19,21 +18,44 @@ import {
 export interface StarterRenderer3D {
   readonly stage: Stage3D;
   readonly craft: InterceptorCraftRig;
-  readonly portTrail: TrailRibbon3D;
-  readonly starboardTrail: TrailRibbon3D;
+  readonly trailHex: number;
+  readonly trailScale: number;
+  portTrail?: Handle;
+  starboardTrail?: Handle;
   readonly orbMeshes: Map<string, THREE.Group>;
   readonly hazardMeshes: Map<string, THREE.Mesh>;
-  lastFrameTime: number;
 }
 
 const nozzleWorld = new THREE.Vector3();
+const contrail = defineEffect({
+  id: 'trail.ion', title: 'Ion contrail', category: 'trail',
+  use: 'Attach to an engine nozzle to trace a short wake as the ship turns.',
+  find: { en: ['ion', 'exhaust', 'contrail'], zh: ['尾迹', '离子'] }, events: [],
+  timing: 'sustained', duration: 1, release: 0.22, extent: 8, params: {},
+  build(fx) {
+    fx.trail({ name: 'wake', length: 0.36, width: 0.28, color: 'primary', alpha: 0.8, glow: 1 });
+    fx.trail({ name: 'core', length: 0.21, width: 0.10, color: 'core', glow: 1 });
+  },
+  reduced(fx) {
+    fx.trail({ name: 'wake', length: 0.13, width: 0.17, color: 'primary', alpha: 0.5 });
+  },
+});
+
+function moveTrail(r: StarterRenderer3D, nozzle: THREE.Object3D, trail?: Handle): Handle {
+  const { x, y, z } = nozzle.getWorldPosition(nozzleWorld);
+  if (!trail?.alive) {
+    return r.stage.vfx.play(contrail, { x, y, z, colors: { primary: r.trailHex, core: 0xe0f2fe }, scale: r.trailScale });
+  }
+  trail.moveTo(x, y, z);
+  return trail;
+}
 
 export function setupStarterRenderer3D(
   canvas: HTMLCanvasElement,
   overlay: HTMLCanvasElement,
   meta: GameMeta
 ): StarterRenderer3D | null {
-  const stage = createStage3D(canvas, overlay, meta);
+  const stage = createStage3D(canvas, overlay, meta, { sound: false });
   if (!stage) return null;
 
   const craft = createInterceptorCraft3D();
@@ -55,20 +77,15 @@ export function setupStarterRenderer3D(
 
   const art = getArtStyleRecipe(meta.artStyle);
   const trailHex = meta.artStyle ? art.palette2d.player : 0x38bdf8;
-  const portTrail = createTrailRibbon3D({ width: 0.28, colorHex: trailHex, coreHex: 0xe0f2fe, maxPoints: 26 });
-  const starboardTrail = createTrailRibbon3D({ width: 0.28, colorHex: trailHex, coreHex: 0xe0f2fe, maxPoints: 26 });
-  stage.scene.add(portTrail.object);
-  stage.scene.add(starboardTrail.object);
 
   stage.warmup();
   return {
     stage,
     craft,
-    portTrail,
-    starboardTrail,
+    trailHex,
+    trailScale: getRuntimeVfxDensity(meta.vfxDensity).trailScale,
     orbMeshes: new Map(),
     hazardMeshes: new Map(),
-    lastFrameTime: 0,
   };
 }
 
@@ -100,16 +117,14 @@ export function renderStarter3D(
 
   for (const ev of events) {
     if (ev.kind === 'pickup') {
-      stage.particles.burst(ev.x, 0.8, ev.z, 0x38bdf8, 18, 9);
-      stage.overlay.spawnPopup({ x: ev.x, y: 1.5, z: ev.z }, `+${ev.points}`, '#38bdf8');
+      stage.vfx.cue('pickup.gem', { x: ev.x, y: 0.8, z: ev.z, variant: 'gem', text: `+${ev.points}` });
       frame.juice.squash('player', 1.16, 0.88, 130);
       frame.juice.flash('player', 0x7dd3fc, 110);
     } else if (ev.kind === 'hit') {
-      stage.particles.burst(ev.x, 0.8, ev.z, 0xf43f5e, 28, 13);
-      frame.juice.shake(0.45);
-      frame.juice.hitstop(55);
+      stage.vfx.cue('explode.small', { x: ev.x, y: 0.8, z: ev.z, colors: 0xf43f5e });
       frame.juice.flash('player', 0xf43f5e, 180);
-      frame.juice.screenFlash(0xf43f5e, 0.25, 150);
+    } else if (ev.kind === 'boost') {
+      stage.vfx.play('pickup.coin', { x: w.px, y: 0.8, z: w.pz, variant: 'plain', colors: r.trailHex, speed: 2 });
     }
   }
 
@@ -128,24 +143,9 @@ export function renderStarter3D(
 
     if (!isGallery && frame.mode === 'playing') {
       r.craft.group.updateMatrixWorld(true);
-      const boostScale = w.boostCooldown > 0.65 ? 1.5 : 1.0;
-      r.craft.portNozzle.getWorldPosition(nozzleWorld);
-      r.portTrail.pushPoint(nozzleWorld.x, nozzleWorld.y, nozzleWorld.z, boostScale);
-      r.craft.starboardNozzle.getWorldPosition(nozzleWorld);
-      r.starboardTrail.pushPoint(nozzleWorld.x, nozzleWorld.y, nozzleWorld.z, boostScale);
+      r.portTrail = moveTrail(r, r.craft.portNozzle, r.portTrail);
+      r.starboardTrail = moveTrail(r, r.craft.starboardNozzle, r.starboardTrail);
     }
-  }
-
-  if (isGallery) {
-    r.portTrail.clear();
-    r.starboardTrail.clear();
-    r.lastFrameTime = frame.time;
-  } else {
-    const rawDt = frame.time >= r.lastFrameTime ? frame.time - r.lastFrameTime : 1 / 60;
-    r.lastFrameTime = frame.time;
-    const trailDt = Math.min(0.05, Math.max(1 / 120, rawDt || 1 / 60));
-    r.portTrail.step(trailDt, stage.camera.position);
-    r.starboardTrail.step(trailDt, stage.camera.position);
   }
 
   const seenOrbs = new Set<string>();

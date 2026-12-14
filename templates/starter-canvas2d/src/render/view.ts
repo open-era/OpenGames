@@ -14,7 +14,6 @@ export interface PointerRenderer {
   readonly bgTopCss: string;
   readonly bgBottomCss: string;
   readonly surfaceTile: HTMLCanvasElement | null;
-  ripples: { x: number; y: number; r: number; alpha: number; color: string }[];
 }
 
 const TILE_PALETTE = {
@@ -37,10 +36,11 @@ export function setupPointerRenderer(
     viewHeight: BOARD_H,
     clearColor: bgBottomCss,
     pixelArt: art.pixelArt,
+    vfx: { unit: 35, sound: false },
   });
   if (!stage) return null;
   const surfaceTile = bakeProceduralSurface(art.surfaceKind, { width: 128, height: 128, seed: 42 });
-  return { stage, bgTopCss, bgBottomCss, surfaceTile, ripples: [] };
+  return { stage, bgTopCss, bgBottomCss, surfaceTile };
 }
 
 function drawRoundedRect(
@@ -131,12 +131,10 @@ export function renderPointerBoard(
 
   for (const ev of events) {
     if (ev.kind === 'pick') {
-      r.ripples.push({
+      stage.vfx.cue('score.gain', {
         x: origin.x + (ev.col + 0.5) * TILE_STEP,
         y: origin.y + (ev.row + 0.5) * TILE_STEP,
-        r: 18,
-        alpha: 0.9,
-        color: '#fef3c7',
+        colors: '#fef3c7', text: `+${ev.points}`, params: { numberSize: 1.4 },
       });
     } else if (ev.kind === 'clear') {
       frame.juice.screenFlash(0xfde68a, 0.25, 220);
@@ -218,24 +216,8 @@ export function renderPointerBoard(
     stage.recordCraftedDraw(4, true);
   }
 
-  // Layer 4: Subtle water/parchment ripple VFX
+  // Layer 4: OpenVFX pickup rings and points, over the tiles.
   stage.markLayer();
-  for (let i = r.ripples.length - 1; i >= 0; i--) {
-    const rp = r.ripples[i]!;
-    rp.r += 95 * (1 / 60);
-    rp.alpha -= 0.04;
-    if (rp.alpha <= 0) {
-      r.ripples.splice(i, 1);
-      continue;
-    }
-    c.strokeStyle = rp.color;
-    c.globalAlpha = Math.max(0, rp.alpha);
-    c.lineWidth = 2.5;
-    c.beginPath();
-    c.arc(rp.x, rp.y, rp.r, 0, Math.PI * 2);
-    c.stroke();
-    c.globalAlpha = 1;
-  }
-
+  stage.vfx.draw();
   stage.endFrame(frame);
 }

@@ -7,8 +7,11 @@
 
 import type { GameMeta, RenderFrameContext, VisualMetrics, WorldBounds } from '../core/types.ts';
 import { hexToCss } from './palettes.ts';
+import { StageVfx, type StageVfxOptions } from '../effects/stage-vfx.ts';
+import { mountCanvasEffects } from '../effects/canvas.ts';
 
 export interface StageCanvas2DOptions {
+  readonly vfx?: StageVfxOptions;
   readonly pixelArt?: boolean;
   readonly viewWidth?: number;
   readonly viewHeight?: number;
@@ -29,6 +32,7 @@ export class StageCanvas2D {
   readonly ctx: CanvasRenderingContext2D;
   readonly overlayCtx: CanvasRenderingContext2D | null;
   readonly camera: CameraCanvas2D;
+  readonly vfx: StageVfx;
   pixelArt: boolean;
   clearColor: string;
   debugGrid = false;
@@ -62,6 +66,7 @@ export class StageCanvas2D {
     this.overlayCanvas = overlayCanvas;
     this.overlayCtx = overlayCanvas.getContext('2d');
     this.pixelArt = Boolean(opts?.pixelArt);
+    this.vfx = new StageVfx(options => mountCanvasEffects(this, options), meta, opts?.vfx);
     this.clearColor = opts?.clearColor ?? '#121826';
     const vw = opts?.viewWidth ?? meta?.viewport?.width ?? (canvas.clientWidth || canvas.width || 1280);
     const vh = opts?.viewHeight ?? meta?.viewport?.height ?? (canvas.clientHeight || canvas.height || 720);
@@ -72,7 +77,7 @@ export class StageCanvas2D {
 
   get scale(): number {
     const fit = Math.min(this.cssW / Math.max(1, this.camera.width), this.cssH / Math.max(1, this.camera.height));
-    return Math.max(1e-4, fit * Math.max(0.02, this.camera.zoom));
+    return Math.max(1e-4, fit * Math.max(0.02, this.camera.zoom * this.vfx.zoom));
   }
 
   get width(): number {
@@ -172,6 +177,7 @@ export class StageCanvas2D {
     this.rawPrimitives = 0;
     this.drawCount = 0;
     this.inWorldSpace = false;
+    this.vfx.beginFrame(frame);
 
     const c = this.ctx;
     c.setTransform(this.curDpr, 0, 0, this.curDpr, 0, 0);
@@ -209,6 +215,7 @@ export class StageCanvas2D {
   }
 
   endFrame(frame: RenderFrameContext): void {
+    this.vfx.draw();
     this.endWorldSpace();
     const fl = frame.juice.getScreenFlash();
     if (fl.alpha > 0.002) {
@@ -239,6 +246,7 @@ export class StageCanvas2D {
   }
 
   dispose(): void {
+    this.vfx.dispose();
     this.endWorldSpace();
   }
 }

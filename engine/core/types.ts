@@ -247,6 +247,10 @@ export interface JuiceInterface {
 }
 
 export interface RenderFrameContext {
+  /** Present on frames from startGame. A new run can start at exactly the previous timestamp. */
+  readonly runId?: number;
+  readonly seed?: number;
+  readonly audio?: AudioDirectorInterface;
   readonly canvas: HTMLCanvasElement;
   readonly overlayCanvas: HTMLCanvasElement;
   readonly width: number;

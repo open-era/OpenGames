@@ -242,7 +242,9 @@ export function startGame<TWorld, TAction extends string = string, TEvent = unkn
       }
     : baseJuice;
 
+  let runId = 0;
   const createFreshWorld = (): TWorld => {
+    runId += 1;
     tick = 0;
     simTime = 0;
     accum = 0;
@@ -407,6 +409,9 @@ export function startGame<TWorld, TAction extends string = string, TEvent = unkn
       const w = Math.max(1, canvas.clientWidth || window.innerWidth || 1280);
       const h = Math.max(1, canvas.clientHeight || window.innerHeight || 720);
       const frame: RenderFrameContext = {
+        runId,
+        seed,
+        audio,
         canvas,
         overlayCanvas: overlay,
         width: w,
@@ -418,7 +423,7 @@ export function startGame<TWorld, TAction extends string = string, TEvent = unkn
         mode,
         preset: activePreset,
         quality: shell.getQuality(),
-        reducedMotion: shell.getReducedMotion(),
+        reducedMotion: a11yRecipe?.zeroFlashing === true || shell.getReducedMotion(),
         hudVisible: flags.hud,
         juice,
         lang: i18n.getLang(),

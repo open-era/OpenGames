@@ -1,10 +1,11 @@
 /**
  * @engine/2d — Dependency-free WebGL2 Lit SDF & Textured Sprite/Terrain Renderer,
- * Particle Pool, DPR Overlay Kit, and 2D Collision/Physics Primitives.
+ * OpenVFX, DPR Overlay Kit, and 2D Collision/Physics Primitives.
  * Zero Three.js dependencies so 2D single-file HTML games stay compact.
  */
 
 export * from './render2d/palettes.ts';
+export type { StageVfx, StageVfxOptions } from './effects/stage-vfx.ts';
 export {
   allocFbo2D,
   compileShader2D,

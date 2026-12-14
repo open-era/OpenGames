@@ -15,6 +15,8 @@ import { clearProceduralPbrCache } from './materials3d.ts';
 import { computeSceneVisualMetrics3D, type SceneMetricsOptions3D } from './metrics3d.ts';
 import { TacticalOverlay3D, type WorldPoint3D } from './overlay2d.ts';
 import { minQualityTier, QualityGovernor } from './quality-governor.ts';
+import { StageVfx } from '../effects/stage-vfx.ts';
+import { mountOpenGames3D, type OpenGames3DOptions } from '../vfx/hosts/opengames3d.ts';
 
 export { computeSceneVisualMetrics3D, type SceneMetricsOptions3D };
 
@@ -24,6 +26,8 @@ export interface Stage3D {
   readonly renderer: THREE.WebGLRenderer;
   readonly post: PostPipeline3D;
   readonly overlay: TacticalOverlay3D;
+  readonly vfx: StageVfx;
+  /** @deprecated Use vfx.play() or vfx.cue(). */
   readonly particles: BurstParticles3D;
   readonly governor: QualityGovernor;
   usePreset(preset: VisualPresetId, opts?: ApplyPreset3DOptions): void;
@@ -43,7 +47,8 @@ const SHAKE_WORLD_SCALE = 0.045;
 export function createStage3D(
   canvas: HTMLCanvasElement,
   overlayCanvas: HTMLCanvasElement,
-  meta?: Partial<GameMeta>
+  meta?: Partial<GameMeta>,
+  effects?: Partial<OpenGames3DOptions>,
 ): Stage3D | null {
   let renderer: THREE.WebGLRenderer;
   try {
@@ -100,26 +105,8 @@ export function createStage3D(
   canvas.addEventListener('webglcontextlost', onContextLost);
   canvas.addEventListener('webglcontextrestored', onContextRestored);
 
-  const rawParticles = createBurstParticles3D(512);
-  scene.add(rawParticles.object);
-  let particlesSteppedThisFrame = false;
-
-  const particles: BurstParticles3D = {
-    object: rawParticles.object,
-    burst(x, y, z, colorHex, count, speed) {
-      rawParticles.burst(x, y, z, colorHex, count, speed);
-    },
-    step(dt) {
-      particlesSteppedThisFrame = true;
-      rawParticles.step(dt);
-    },
-    clear() {
-      rawParticles.clear();
-    },
-    dispose() {
-      rawParticles.dispose();
-    },
-  };
+  const vfx = new StageVfx(options => mountOpenGames3D(THREE, { scene, camera }, { toneMapped: true, ...options }), meta, effects);
+  let legacy: ReturnType<typeof createBurstParticles3D> | undefined;
 
   const governor = new QualityGovernor({ initialTier: 'high' });
   const post = createPostPipeline3D(renderer, scene, camera, currentPreset, 'high');
@@ -145,7 +132,7 @@ export function createStage3D(
   let lastRenderedTriangles = 0;
   let lastRealTime = -1;
   let frameDtSec = 1 / 60;
-  let inFrame = false;
+  let currentFrame: RenderFrameContext | null = null;
   let shakeApplied = false;
   let currentShake: { readonly x: number; readonly y: number; readonly angle: number } = ZERO_SHAKE;
   const savedPos = new THREE.Vector3();
@@ -199,7 +186,7 @@ export function createStage3D(
     camera.position.set(pos.x, pos.y, pos.z);
     camera.up.set(0, 1, 0);
     camera.lookAt(target.x, target.y, target.z);
-    if (inFrame) applyShake();
+    if (currentFrame) applyShake();
   }
 
   function setHeroObject(obj: THREE.Object3D | null): void {
@@ -222,8 +209,9 @@ export function createStage3D(
 
   function beginFrame(frame: RenderFrameContext): void {
     undoShake();
-    inFrame = true;
-    particlesSteppedThisFrame = false;
+    currentFrame = frame;
+    vfx.beginFrame(frame);
+    legacy?.beginFrame(frame);
 
     const rawDelta = lastRealTime >= 0 && frame.realTime >= lastRealTime ? frame.realTime - lastRealTime : 1 / 60;
     if (rawDelta > 1.2) overlay.clearPopups();
@@ -270,11 +258,14 @@ export function createStage3D(
   }
 
   function endFrame(frame: RenderFrameContext): void {
-    if (!particlesSteppedThisFrame && frame.mode !== 'paused') {
-      rawParticles.step(frameDtSec);
+    legacy?.endFrame();
+    const baseZoom = camera.zoom;
+    if (vfx.zoom !== 1) {
+      camera.zoom = baseZoom * vfx.zoom;
+      camera.updateProjectionMatrix();
     }
-
     if (!contextLost) {
+      vfx.draw();
       renderer.info.reset();
       post.render(frameDtSec);
       lastRenderedTriangles = renderer.info.render.triangles;
@@ -284,19 +275,24 @@ export function createStage3D(
     const rawFlash = frame.juice.getScreenFlash();
     overlay.flush(camera, frameDtSec, frame.hudVisible, rawFlash);
 
+    if (camera.zoom !== baseZoom) {
+      camera.zoom = baseZoom;
+      camera.updateProjectionMatrix();
+    }
     undoShake();
-    inFrame = false;
+    currentFrame = null;
   }
 
   function dispose(): void {
     canvas.removeEventListener('webglcontextlost', onContextLost);
     canvas.removeEventListener('webglcontextrestored', onContextRestored);
     undoShake();
-    inFrame = false;
+    currentFrame = null;
     heroObject = null;
     lastMetrics = null;
     overlay.clearPopups();
-    rawParticles.dispose();
+    vfx.dispose();
+    legacy?.dispose();
     post.dispose();
     if (currentEnvMap) {
       currentEnvMap.dispose();
@@ -314,7 +310,15 @@ export function createStage3D(
     renderer,
     post,
     overlay,
-    particles,
+    vfx,
+    get particles() {
+      if (!legacy) {
+        legacy = createBurstParticles3D(512);
+        if (currentFrame) legacy.beginFrame(currentFrame);
+        scene.add(legacy.object);
+      }
+      return legacy;
+    },
     governor,
     usePreset,
     setCameraLookAt,

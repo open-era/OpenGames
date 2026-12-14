@@ -204,6 +204,8 @@ export async function buildGame(slug, opts = {}) {
     minify: !dev,
     sourcemap: false,
     legalComments: 'none',
+    // Preserve the engine and the bundled OpenVFX MIT notice in both export modes.
+    banner: { js: `/*! Copyright (c) 2026 OpenGames Contributors\n${fs.readFileSync(path.join(ROOT, 'engine/vfx/LICENSE'), 'utf8').trim()}\n*/` },
     tsconfig: path.join(ROOT, 'tsconfig.base.json'),
     nodePaths: [path.join(ROOT, 'node_modules')],
     outdir: outDir,

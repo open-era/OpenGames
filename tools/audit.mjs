@@ -102,7 +102,7 @@ const PURE_SIM_RULES = [
   { code: 'PURE_SIM_NO_BROWSER_GLOBAL', re: /\b(?:window|document|globalThis|self|localStorage|sessionStorage|requestAnimationFrame|cancelAnimationFrame|setTimeout|setInterval|fetch|XMLHttpRequest|AudioContext|navigator|crypto)\b/, msg: 'Forbidden DOM/browser global in pure simulation/content module', fix: 'Move DOM, storage, timers, and rendering code out of `src/sim/` and `src/content/`.' },
 ];
 
-const FORBIDDEN_SIM_IMPORT_SPEC = /^(?:@engine\/(?:2d|3d|render|render2d|render3d|audio|ui)(?:\/|$)|.*(?:^|\/)(?:render|renderer|audio|ui)(?:\/|\.[mc]?[tj]s|$))/;
+const FORBIDDEN_SIM_IMPORT_SPEC = /^(?:@engine\/(?:2d|3d|render|render2d|render3d|audio|ui|effects|vfx)(?:\/|$)|.*(?:^|\/)(?:render|renderer|audio|ui|vfx)(?:\/|\.[mc]?[tj]s|$))/;
 
 function findForbiddenSimImports(rawSource, strippedSource) {
   /** @type {{ line: number, spec: string }[]} */
@@ -181,7 +181,7 @@ export function scanTsSource(source, relPath) {
       addViolation(
         hit.line, 'PURE_SIM_FORBIDDEN_IMPORT',
         `Forbidden value import "${hit.spec}" inside pure simulation/content module.`,
-        'Pure sim/content modules must not import runtime values from render, audio, ui, @engine/2d, or @engine/3d (use `import type` if only types are needed).',
+        'Pure sim/content modules must not import runtime values from render, audio, ui, @engine/2d, @engine/3d or @engine/vfx (use `import type` if only types are needed).',
       );
     }
   }

@@ -1,5 +1,5 @@
 import { clamp, getArtStyleRecipe, type GameMeta, type RenderFrameContext } from '@engine';
-import { createStage2D, hexToCss, type Stage2D, type Texture2DHandle } from '@engine/2d';
+import { createStage2D, type Stage2D, type Texture2DHandle } from '@engine/2d';
 import { WORLD_H, WORLD_W, type Starter2DEvent, type StarterWorld2D } from '../sim/world.ts';
 import { bakeEnergyCoreAtlas, drawArticulatedDrone, drawArticulatedHero } from './sprites.ts';
 
@@ -20,7 +20,8 @@ export function setupStarterRenderer2D(
   overlay: HTMLCanvasElement,
   meta: GameMeta,
 ): StarterRenderer2D | null {
-  const stage = createStage2D(canvas, overlay, meta);
+  // The cartridge's onAudio already scores these same events.
+  const stage = createStage2D(canvas, overlay, meta, { unit: 24, sound: false });
   if (!stage) return null;
   const art = getArtStyleRecipe(meta.artStyle);
   const deckTex = stage.bakeTerrain(art.terrain2dKind, 512, 512, 42);
@@ -95,19 +96,18 @@ export function renderStarter2D(
 
   for (const ev of events) {
     if (ev.kind === 'pickup') {
-      stage.particles.burst('pickup', ev.x, ev.y, { color: pal.pickupCyan });
-      stage.text.spawnPopup(ev.x, ev.y - 18, `+${ev.points}`, hexToCss(pal.pickupGold));
+      stage.vfx.cue('pickup.gem', {
+        x: ev.x, y: ev.y, text: `+${ev.points}`, colors: { gold: pal.pickupGold, primary: pal.pickupCyan },
+      });
       frame.juice.squash('player', 1.18, 0.86, 120);
     } else if (ev.kind === 'hit') {
-      stage.particles.burst('explosion', ev.x, ev.y, { color: pal.enemy });
-      frame.juice.shake(0.45);
-      frame.juice.hitstop(55);
+      stage.vfx.cue('explode.small', { x: ev.x, y: ev.y, colors: pal.enemy });
       frame.juice.flash('player', 0xffffff, 150);
     } else if (ev.kind === 'dash') {
-      stage.particles.burst('thruster', ev.x, ev.y, {
-        color: pal.playerGlow,
-        count: 14,
-        angle: w.angle + Math.PI,
+      stage.vfx.play('impact.hit-spark', {
+        x: ev.x, y: ev.y, colors: pal.playerGlow, rotation: w.angle + Math.PI,
+        shake: 0, hitstop: 0, params: { spread: 0.65, sparks: 14, sparkSpeed: 18 },
+        parts: { burst: { off: true }, ring: { off: true } },
       });
     }
   }

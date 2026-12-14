@@ -25,6 +25,7 @@ export function setupBlankRenderer(
     viewHeight: STAGE_H,
     clearColor: bgBottomCss,
     pixelArt: art.pixelArt,
+    vfx: { sound: false },
   });
   if (!stage) return null;
   const surfaceTile = bakeProceduralSurface(art.surfaceKind, { width: 128, height: 128, seed: 42 });
@@ -35,7 +36,7 @@ export function renderBlankWorld(
   w: BlankWorld,
   frame: RenderFrameContext,
   r: BlankRenderer,
-  _events: readonly BlankEvent[],
+  events: readonly BlankEvent[],
 ): void {
   const stage = r.stage;
   stage.fitBounds({ minX: 0, maxX: STAGE_W, minY: 0, maxY: STAGE_H });
@@ -79,6 +80,9 @@ export function renderBlankWorld(
   stage.markLayer();
   const cx = w.galleryMode ? STAGE_W * 0.5 : w.focusX;
   const cy = w.galleryMode ? STAGE_H * 0.5 : w.focusY;
+  for (const ev of events) {
+    if (ev.kind === 'act') stage.vfx.cue('score.gain', { x: cx, y: cy, text: String(ev.score), colors: r.accentCss });
+  }
   const radius = 44 + w.pulse * 8;
   const grad = c.createRadialGradient(cx - 12, cy - 12, 6, cx, cy, radius);
   grad.addColorStop(0, '#f8fafc');

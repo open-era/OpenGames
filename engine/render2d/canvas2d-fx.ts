@@ -1,7 +1,7 @@
-/**
- * Pooled Deterministic Particle, Shockwave Ring & Floating Text FX Kit for `StageCanvas2D`.
- * Zero per-frame heap allocations during bursts; pure simulation (`step`) is Node-testable.
- */
+/** Context-only compatibility API. New StageCanvas2D games can use stage.vfx directly. */
+import { BurstBatch, densityScale, oneShot } from '../effects/bursts.ts';
+import { paintCanvasFrame } from '../effects/canvas.ts';
+import { ring } from '../vfx/shapes/basic.ts';
 
 export interface Canvas2DBurstOptions {
   readonly count?: number;
@@ -54,50 +54,7 @@ export interface Canvas2DFx {
   readonly activePopups: number;
 }
 
-interface ParticleSlot {
-  active: boolean;
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  size: number;
-  age: number;
-  life: number;
-  gravity: number;
-  color: string;
-  shape: 'circle' | 'square' | 'spark';
-}
-
-interface RingSlot {
-  active: boolean;
-  x: number;
-  y: number;
-  startR: number;
-  endR: number;
-  lineWidth: number;
-  age: number;
-  life: number;
-  color: string;
-}
-
-interface PopupSlot {
-  active: boolean;
-  text: string;
-  x: number;
-  y: number;
-  riseSpeed: number;
-  age: number;
-  life: number;
-  fontSize: number;
-  color: string;
-  strokeColor: string;
-}
-
-function clampDensityScale(scale?: number): number {
-  if (typeof scale !== 'number' || !Number.isFinite(scale)) return 1;
-  return Math.max(0.15, Math.min(2.0, scale));
-}
-
+/** @deprecated Use StageCanvas2D.vfx for named effects, GPU rendering and automatic timing. */
 export function createCanvas2DFx(opts?: Canvas2DFxOptions): Canvas2DFx;
 export function createCanvas2DFx(
   maxParticles?: number,
@@ -111,190 +68,60 @@ export function createCanvas2DFx(
   maxRingsArg = 32,
   optsArg?: { readonly densityScale?: number },
 ): Canvas2DFx {
-  const initOpts = typeof maxParticlesOrOpts === 'object' && maxParticlesOrOpts !== null ? maxParticlesOrOpts : undefined;
-  const maxParticles = Math.max(1, (initOpts?.maxParticles ?? (typeof maxParticlesOrOpts === 'number' ? maxParticlesOrOpts : 256)) | 0);
-  const maxPopups = Math.max(1, (initOpts?.maxPopups ?? maxPopupsArg) | 0);
-  const maxRings = Math.max(1, (initOpts?.maxRings ?? maxRingsArg) | 0);
-  let densityScale = clampDensityScale(initOpts?.densityScale ?? optsArg?.densityScale);
-  const particles: ParticleSlot[] = Array.from({ length: maxParticles }, () => ({
-    active: false, x: 0, y: 0, vx: 0, vy: 0, size: 4, age: 0, life: 0.4, gravity: 0, color: '#ffffff', shape: 'circle',
-  }));
-  const rings: RingSlot[] = Array.from({ length: maxRings }, () => ({
-    active: false, x: 0, y: 0, startR: 6, endR: 48, lineWidth: 3, age: 0, life: 0.35, color: '#ffffff',
-  }));
-  const popups: PopupSlot[] = Array.from({ length: maxPopups }, () => ({
-    active: false, text: '', x: 0, y: 0, riseSpeed: 42, age: 0, life: 0.8, fontSize: 18, color: '#ffffff', strokeColor: 'rgba(0,0,0,0.65)',
-  }));
-
-  let pCursor = 0;
-  let rCursor = 0;
-  let tCursor = 0;
-  let prng = 0x6d2b79f5;
-
-  const nextUnit = (): number => {
-    prng = (prng + 0x6d2b79f5) | 0;
-    let t = Math.imul(prng ^ (prng >>> 15), 1 | prng);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
+  const opts = typeof maxParticlesOrOpts === 'number'
+    ? { maxParticles: maxParticlesOrOpts, maxPopups: maxPopupsArg, maxRings: maxRingsArg, ...optsArg }
+    : maxParticlesOrOpts;
+  const particles = new BurstBatch(opts.maxParticles ?? 256);
+  const rings = new BurstBatch(opts.maxRings ?? 32);
+  const labels = new BurstBatch(opts.maxPopups ?? 48);
+  let density = densityScale(opts.densityScale);
 
   return {
-    burst(x, y, opts) {
-      if (opts?.seed !== undefined) prng = (opts.seed | 0) || 1;
-      const baseCount = opts?.count ?? 12;
-      const scale = opts?.densityScale !== undefined ? clampDensityScale(opts.densityScale) : densityScale;
-      const scaledCount = scale === 1 ? baseCount : Math.round(baseCount * scale);
-      const count = Math.max(1, Math.min(maxParticles, scaledCount | 0));
-      const speedMin = opts?.speedMin ?? 60;
-      const speedMax = opts?.speedMax ?? 190;
-      const sizeMin = opts?.sizeMin ?? 3;
-      const sizeMax = opts?.sizeMax ?? 7;
-      const life = Math.max(0.05, opts?.lifeSec ?? 0.45);
-      const gravity = opts?.gravity ?? 120;
-      const color = opts?.color ?? '#fbbf24';
-      const shape = opts?.shape ?? 'circle';
-      for (let i = 0; i < count; i++) {
-        const slot = particles[pCursor % maxParticles]!;
-        pCursor = (pCursor + 1) % maxParticles;
-        const ang = nextUnit() * Math.PI * 2;
-        const spd = speedMin + nextUnit() * (speedMax - speedMin);
-        slot.active = true;
-        slot.x = x;
-        slot.y = y;
-        slot.vx = Math.cos(ang) * spd;
-        slot.vy = Math.sin(ang) * spd;
-        slot.size = sizeMin + nextUnit() * (sizeMax - sizeMin);
-        slot.age = 0;
-        slot.life = life * (0.75 + nextUnit() * 0.5);
-        slot.gravity = gravity;
-        slot.color = color;
-        slot.shape = shape;
-      }
+    burst(x, y, o = {}) {
+      const count = Math.max(1, Math.round((o.count ?? 12) * densityScale(o.densityScale ?? density)));
+      const life = Math.max(0.05, o.lifeSec ?? 0.45);
+      particles.burst({ x, y, seed: o.seed, colors: { primary: o.color ?? '#fbbf24' } }, {
+        sprite: o.shape === 'square' ? 'square' : o.shape === 'spark' ? 'streak' : 'disc',
+        count, life: [life * 0.75, life * 1.25], speed: [o.speedMin ?? 60, o.speedMax ?? 190],
+        gravity: o.gravity ?? 120, aspect: o.shape === 'spark' ? 2.5 : 1,
+        size: [(o.sizeMin ?? 3) / 2, (o.sizeMax ?? 7) / 2], sizeOver: u => 1 - u * 0.55,
+        color: 'primary', alphaOver: u => 1 - u,
+      });
     },
-    ring(x, y, opts) {
-      const slot = rings[rCursor % maxRings]!;
-      rCursor = (rCursor + 1) % maxRings;
-      slot.active = true;
-      slot.x = x;
-      slot.y = y;
-      slot.startR = opts?.startRadius ?? 8;
-      slot.endR = opts?.endRadius ?? 54;
-      slot.lineWidth = opts?.lineWidth ?? 3;
-      slot.age = 0;
-      slot.life = Math.max(0.05, opts?.lifeSec ?? 0.32);
-      slot.color = opts?.color ?? '#38bdf8';
+    ring(x, y, o = {}) {
+      const start = o.startRadius ?? 8, end = o.endRadius ?? 54;
+      const radius = Math.max(1, start, end);
+      rings.play(oneShot(Math.max(0.05, o.lifeSec ?? 0.32), fx => fx.shape(ring, {
+        name: 'ring', color: 'primary', size: radius, alpha: u => 1 - u,
+        p: {
+          radius: u => (end + (start - end) * (1 - u) ** 2) / radius,
+          width: u => Math.max(1, (o.lineWidth ?? 3) * (1 - u * 0.6)) / radius,
+        },
+      })), { x, y, colors: { primary: o.color ?? '#38bdf8' } });
     },
-    popup(text, x, y, opts) {
+    popup(text, x, y, o = {}) {
       if (!text) return;
-      const slot = popups[tCursor % maxPopups]!;
-      tCursor = (tCursor + 1) % maxPopups;
-      slot.active = true;
-      slot.text = text;
-      slot.x = x;
-      slot.y = y;
-      slot.riseSpeed = opts?.riseSpeed ?? 44;
-      slot.age = 0;
-      slot.life = Math.max(0.1, opts?.lifeSec ?? 0.78);
-      slot.fontSize = Math.max(14, opts?.fontSize ?? 18);
-      slot.color = opts?.color ?? '#fef08a';
-      slot.strokeColor = opts?.strokeColor ?? 'rgba(15, 23, 42, 0.78)';
+      const life = Math.max(0.1, o.lifeSec ?? 0.78);
+      const size = Math.max(14, o.fontSize ?? 18);
+      labels.play(oneShot(life, fx => fx.text({
+        name: 'label', text, size, color: 'primary',
+        pos: u => [0, (o.riseSpeed ?? 44) * life * u], alpha: u => Math.min(1, (1 - u) / 0.3),
+      })), {
+        x, y, font: { outline: 1.75 / size },
+        colors: { primary: o.color ?? '#fef08a', ink: o.strokeColor ?? '#0f172a' },
+      });
     },
-    step(dtSec) {
-      if (!Number.isFinite(dtSec) || dtSec <= 0) return;
-      for (const p of particles) {
-        if (!p.active) continue;
-        p.age += dtSec;
-        if (p.age >= p.life) { p.active = false; continue; }
-        p.vy += p.gravity * dtSec;
-        p.x += p.vx * dtSec;
-        p.y += p.vy * dtSec;
-      }
-      for (const r of rings) {
-        if (!r.active) continue;
-        r.age += dtSec;
-        if (r.age >= r.life) r.active = false;
-      }
-      for (const t of popups) {
-        if (!t.active) continue;
-        t.age += dtSec;
-        if (t.age >= t.life) { t.active = false; continue; }
-        t.y -= t.riseSpeed * dtSec;
-      }
-    },
+    step(dt) { particles.step(dt); rings.step(dt); labels.step(dt); },
     render(ctx) {
-      ctx.save();
-      for (const r of rings) {
-        if (!r.active) continue;
-        const k = r.age / r.life;
-        const rad = r.startR + (r.endR - r.startR) * (1 - (1 - k) * (1 - k));
-        ctx.globalAlpha = Math.max(0, 1 - k);
-        ctx.strokeStyle = r.color;
-        ctx.lineWidth = Math.max(1, r.lineWidth * (1 - k * 0.6));
-        ctx.beginPath();
-        ctx.arc(r.x, r.y, rad, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-      for (const p of particles) {
-        if (!p.active) continue;
-        const k = p.age / p.life;
-        const sz = p.size * (1 - k * 0.55);
-        ctx.globalAlpha = Math.max(0, 1 - k);
-        ctx.fillStyle = p.color;
-        if (p.shape === 'square') {
-          ctx.fillRect(p.x - sz * 0.5, p.y - sz * 0.5, sz, sz);
-        } else if (p.shape === 'spark') {
-          ctx.strokeStyle = p.color;
-          ctx.lineWidth = Math.max(1.5, sz * 0.4);
-          ctx.beginPath();
-          ctx.moveTo(p.x, p.y);
-          ctx.lineTo(p.x - p.vx * 0.035, p.y - p.vy * 0.035);
-          ctx.stroke();
-        } else {
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, sz * 0.5, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      for (const t of popups) {
-        if (!t.active) continue;
-        const k = t.age / t.life;
-        ctx.globalAlpha = k < 0.7 ? 1 : Math.max(0, (1 - k) / 0.3);
-        ctx.font = `800 ${t.fontSize}px system-ui, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif`;
-        ctx.lineWidth = 3.5;
-        ctx.strokeStyle = t.strokeColor;
-        ctx.strokeText(t.text, t.x, t.y);
-        ctx.fillStyle = t.color;
-        ctx.fillText(t.text, t.x, t.y);
-      }
-      ctx.restore();
+      paintCanvasFrame(ctx, rings.player.frame());
+      paintCanvasFrame(ctx, particles.player.frame(), particles.capacity);
+      paintCanvasFrame(ctx, labels.player.frame());
     },
-    clear() {
-      for (const p of particles) p.active = false;
-      for (const r of rings) r.active = false;
-      for (const t of popups) t.active = false;
-    },
-    setDensityScale(scale: number) {
-      densityScale = clampDensityScale(scale);
-    },
-    get densityScale() {
-      return densityScale;
-    },
-    get activeParticles() {
-      let c = 0;
-      for (const p of particles) if (p.active) c++;
-      return c;
-    },
-    get activeRings() {
-      let c = 0;
-      for (const r of rings) if (r.active) c++;
-      return c;
-    },
-    get activePopups() {
-      let c = 0;
-      for (const t of popups) if (t.active) c++;
-      return c;
-    },
+    clear() { particles.clear(); rings.clear(); labels.clear(); },
+    setDensityScale(value) { density = densityScale(value); },
+    get densityScale() { return density; },
+    get activeParticles() { return particles.activeCount; },
+    get activeRings() { return rings.player.frame().items.length; },
+    get activePopups() { return labels.player.frame().items.length; },
   };
 }

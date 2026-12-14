@@ -3,6 +3,8 @@ import { OverlayText2D } from './glyphs.ts';
 import { VisualMetricsTracker2D } from './metrics2d.ts';
 import { PALETTES_2D, getPalette2DForArtStyle, hexToRgba, lerpColorHex, writeHexRgba, type Palette2D } from './palettes.ts';
 import { ParticleSystem2D } from './particles2d.ts';
+import { StageVfx, type StageVfxOptions } from '../effects/stage-vfx.ts';
+import { mountOpenGames2D } from '../vfx/hosts/opengames2d.ts';
 import { allocFbo2D, initGpu2D, type FboTarget2D, type GpuState2D } from './shaders2d.ts';
 import {
   SpriteBatch2D,
@@ -73,7 +75,16 @@ export class Stage2D {
   readonly overlayCanvas: HTMLCanvasElement;
   readonly isHdr: boolean;
   readonly camera: Camera2D;
-  readonly particles: ParticleSystem2D;
+  readonly vfx: StageVfx;
+  private legacyParticles?: ParticleSystem2D;
+  /** @deprecated Use vfx.play() or vfx.cue(). */
+  get particles(): ParticleSystem2D {
+    if (!this.legacyParticles) {
+      this.legacyParticles = new ParticleSystem2D();
+      if (this.frame) this.legacyParticles.beginFrame(this.frame);
+    }
+    return this.legacyParticles;
+  }
   readonly text: OverlayText2D;
   readonly sprites: SpriteBatch2D;
   preset: VisualPresetId;
@@ -111,7 +122,7 @@ export class Stage2D {
   private readonly customViewProj = new Float32Array(16);
   private sceneCopy: FboTarget2D | null = null;
 
-  constructor(gl: WebGL2RenderingContext, canvas: HTMLCanvasElement, overlayCanvas: HTMLCanvasElement, meta?: Partial<GameMeta>) {
+  constructor(gl: WebGL2RenderingContext, canvas: HTMLCanvasElement, overlayCanvas: HTMLCanvasElement, meta?: Partial<GameMeta>, vfx?: StageVfxOptions) {
     this.gl = gl; this.canvas = canvas; this.overlayCanvas = overlayCanvas;
     this.preset = meta?.preset ?? 'neon-cyber';
     if (meta?.artStyle) this.paletteOverrides = getPalette2DForArtStyle(meta.artStyle, meta.lightingMood, meta.colorPaletteMood);
@@ -123,7 +134,7 @@ export class Stage2D {
     this.gpu = initGpu2D(gl, this.instData.byteLength, STRIDE * 4);
     this.isHdr = this.gpu.isHdr;
     this.sprites = new SpriteBatch2D(gl, 1024);
-    this.particles = new ParticleSystem2D(2048);
+    this.vfx = new StageVfx(options => mountOpenGames2D(this, options), meta, vfx);
     this.text = new OverlayText2D(overlayCanvas, (wx, wy, out) => this.worldToScreen(wx, wy, out));
     canvas.addEventListener('webglcontextlost', this.onContextLost);
     canvas.addEventListener('webglcontextrestored', this.onContextRestored);
@@ -145,7 +156,7 @@ export class Stage2D {
 
   private getScale(): number {
     const fit = Math.min(this.cssW / Math.max(1, this.camera.width), this.cssH / Math.max(1, this.camera.height));
-    return Math.max(1e-4, fit * Math.max(0.02, this.camera.zoom));
+    return Math.max(1e-4, fit * Math.max(0.02, this.camera.zoom * this.vfx.zoom));
   }
 
   fitBounds(bounds: WorldBounds, padding = 0): void {
@@ -239,7 +250,8 @@ export class Stage2D {
     this.instCount = 0; this.drawCmds.length = 0;
     this.sprites.begin();
     this.metrics.resetFrame();
-    this.particles.beginFrame();
+    this.vfx.beginFrame(frame);
+    this.legacyParticles?.beginFrame(frame);
     this.text.beginFrame(this.cssW, this.cssH, dpr);
   }
 
@@ -417,11 +429,12 @@ export class Stage2D {
       this.frame = null;
       return;
     }
-    if (!this.particles.wasStepped()) this.particles.step(simStep);
-    if (!this.particles.wasDrawn() && this.particles.activeCount > 0) {
+    this.legacyParticles?.endFrame();
+    if (this.legacyParticles && !this.legacyParticles.wasDrawn() && this.legacyParticles.activeCount > 0) {
       this.markLayer();
-      this.particles.draw(this);
+      this.legacyParticles.draw(this);
     }
+    this.vfx.draw();
 
     const gl = this.gl, g = this.gpu, pal = this.palette, sc = this.getScale();
     const camX = this.camera.x - this.shkX / sc, camY = this.camera.y - this.shkY / sc;
@@ -524,6 +537,8 @@ export class Stage2D {
   }
 
   dispose(): void {
+    this.vfx.dispose();
+    this.legacyParticles?.clear();
     this.canvas.removeEventListener('webglcontextlost', this.onContextLost);
     this.canvas.removeEventListener('webglcontextrestored', this.onContextRestored);
     const gl = this.gl, g = this.gpu;
@@ -537,7 +552,7 @@ export class Stage2D {
   }
 }
 
-export function createStage2D(canvas: HTMLCanvasElement, overlayCanvas: HTMLCanvasElement, meta?: Partial<GameMeta>): Stage2D | null {
+export function createStage2D(canvas: HTMLCanvasElement, overlayCanvas: HTMLCanvasElement, meta?: Partial<GameMeta>, vfx?: StageVfxOptions): Stage2D | null {
   const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, powerPreference: 'high-performance' });
-  return gl ? new Stage2D(gl, canvas, overlayCanvas, meta) : null;
+  return gl ? new Stage2D(gl, canvas, overlayCanvas, meta, vfx) : null;
 }

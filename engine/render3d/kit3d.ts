@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import type { RenderFrameContext } from '../core/types.ts';
+import { BurstBatch } from '../effects/bursts.ts';
+import { MARK_FLOATS } from '../vfx/core/glsl.ts';
 
 export interface BurstParticles3D {
   readonly object: THREE.InstancedMesh;
@@ -29,115 +32,54 @@ export interface TrailRibbon3D {
   dispose(): void;
 }
 
-/** Pooled single-draw-call InstancedMesh 3D burst/thruster sparks VFX system. */
-export function createBurstParticles3D(maxParticles = 512): BurstParticles3D {
-  const cap = Math.max(16, maxParticles);
-  const STRIDE = 11; // px, py, pz, vx, vy, vz, life, maxLife, r, g, b
-  const buf = new Float32Array(cap * STRIDE);
-  const geo = new THREE.OctahedronGeometry(0.14, 0);
+/** @deprecated Prefer stage.vfx. Keeps the InstancedMesh contract for existing cartridges. */
+export function createBurstParticles3D(maxParticles = 512): BurstParticles3D & {
+  beginFrame(frame: RenderFrameContext): void;
+  endFrame(): void;
+} {
+  const batch = new BurstBatch(Math.max(16, maxParticles), false);
+  const geo = new THREE.OctahedronGeometry(1, 0);
   const mat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  const mesh = new THREE.InstancedMesh(geo, mat, cap);
+  const mesh = new THREE.InstancedMesh(geo, mat, batch.capacity);
   mesh.frustumCulled = false;
   mesh.count = 0;
   mesh.userData['isVfx'] = true;
+  const transform = new THREE.Matrix4();
+  const color = new THREE.Color();
 
-  const dummy = new THREE.Matrix4().makeScale(0, 0, 0);
-  const col = new THREE.Color(0xffffff);
-  for (let i = 0; i < cap; i++) {
-    mesh.setMatrixAt(i, dummy);
-    mesh.setColorAt(i, col);
+  function sync(): void {
+    const { marks, markCount } = batch.player.frame();
+    mesh.count = Math.min(batch.capacity, markCount);
+    for (let i = 0; i < mesh.count; i++) {
+      const o = (markCount - mesh.count + i) * MARK_FLOATS;
+      const size = Math.hypot(marks[o + 4]!, marks[o + 5]!);
+      transform.makeScale(size, size, size).setPosition(marks[o]!, marks[o + 1]!, marks[o + 2]!);
+      mesh.setMatrixAt(i, transform);
+      color.setRGB(marks[o + 12]!, marks[o + 13]!, marks[o + 14]!, THREE.SRGBColorSpace);
+      mesh.setColorAt(i, color.multiplyScalar(1.85 * marks[o + 15]!));
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
   }
-
-  let active = 0;
-  let lcg = 0x13579bdf;
-  const nextRand = (): number => {
-    lcg = (Math.imul(lcg, 1664525) + 1013904223) >>> 0;
-    return lcg / 4294967296;
-  };
-  const posVec = new THREE.Vector3();
-  const quat = new THREE.Quaternion();
-  const scaleVec = new THREE.Vector3();
 
   return {
     object: mesh,
-    burst(x: number, y: number, z: number, colorHex = 0xffaa33, count = 18, speed = 9): void {
-      col.setHex(colorHex).multiplyScalar(1.85);
-      const n = Math.max(1, Math.min(count, cap));
-      for (let k = 0; k < n; k++) {
-        const idx = active < cap ? active++ : Math.floor(nextRand() * cap);
-        const o = idx * STRIDE;
-        const u = nextRand() * 2 - 1;
-        const th = nextRand() * Math.PI * 2;
-        const s = Math.sqrt(Math.max(0, 1 - u * u));
-        const spd = speed * (0.35 + nextRand() * 0.85);
-        const dur = 0.28 + nextRand() * 0.36;
-        buf[o] = x;
-        buf[o + 1] = y;
-        buf[o + 2] = z;
-        buf[o + 3] = s * Math.cos(th) * spd;
-        buf[o + 4] = u * spd + speed * 0.15;
-        buf[o + 5] = s * Math.sin(th) * spd;
-        buf[o + 6] = dur;
-        buf[o + 7] = dur;
-        buf[o + 8] = col.r;
-        buf[o + 9] = col.g;
-        buf[o + 10] = col.b;
-        posVec.set(x, y, z);
-        scaleVec.setScalar(1.1);
-        dummy.compose(posVec, quat, scaleVec);
-        mesh.setMatrixAt(idx, dummy);
-        mesh.setColorAt(idx, col);
-      }
-      mesh.count = active;
-      mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    burst(x, y, z, colorHex = 0xffaa33, count = 18, speed = 9) {
+      batch.burst({ x, y, z, colors: { primary: colorHex } }, {
+        sprite: 'diamond', count, life: [0.28, 0.64], size: 0.15, sizeOver: u => 1 - u,
+        color: 'primary', speed: [speed * 0.35, speed * 1.2], gravity: 3.5, drag: 2.6,
+        each(p) { p.z = (p.r[3] - 0.5) * 2 * Math.hypot(p.x, p.y); },
+      });
+      sync();
     },
-    step(dt: number): void {
-      if (active === 0 || dt <= 0) return;
-      const drag = Math.exp(-2.6 * dt);
-      let i = 0;
-      while (i < active) {
-        const o = i * STRIDE;
-        const rem = (buf[o + 6] ?? 0) - dt;
-        if (rem <= 0) {
-          const last = active - 1;
-          if (i !== last) buf.copyWithin(o, last * STRIDE, last * STRIDE + STRIDE);
-          active--;
-          continue;
-        }
-        buf[o + 6] = rem;
-        const cvx = (buf[o + 3] ?? 0) * drag;
-        const cvy = (buf[o + 4] ?? 0) * drag - 3.5 * dt;
-        const cvz = (buf[o + 5] ?? 0) * drag;
-        buf[o + 3] = cvx;
-        buf[o + 4] = cvy;
-        buf[o + 5] = cvz;
-        const nx = (buf[o] ?? 0) + cvx * dt;
-        const ny = (buf[o + 1] ?? 0) + cvy * dt;
-        const nz = (buf[o + 2] ?? 0) + cvz * dt;
-        buf[o] = nx;
-        buf[o + 1] = ny;
-        buf[o + 2] = nz;
-
-        const ratio = Math.max(0.01, rem / (buf[o + 7] || 1));
-        posVec.set(nx, ny, nz);
-        scaleVec.setScalar(ratio * 1.1);
-        dummy.compose(posVec, quat, scaleVec);
-        mesh.setMatrixAt(i, dummy);
-        col.setRGB((buf[o + 8] ?? 1) * ratio, (buf[o + 9] ?? 1) * ratio, (buf[o + 10] ?? 1) * ratio);
-        mesh.setColorAt(i, col);
-        i++;
-      }
-      mesh.count = active;
-      mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-    },
-    clear(): void {
-      active = 0;
-      mesh.count = 0;
-    },
-    dispose(): void {
+    beginFrame(frame) { batch.beginFrame(frame); },
+    endFrame() { batch.endFrame(); sync(); },
+    step(dt) { batch.step(dt); sync(); },
+    clear() { batch.clear(); mesh.count = 0; },
+    dispose() {
+      batch.clear();
       mesh.removeFromParent();
+      mesh.dispose();
       geo.dispose();
       mat.dispose();
     },

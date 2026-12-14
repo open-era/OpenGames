@@ -11,7 +11,8 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { parseArgs, emitResult, failResult, isMainModule } from './lib/cli.mjs';
+import { build } from 'esbuild';
+import { parseArgs, emitResult, failResult, isMainModule, ROOT } from './lib/cli.mjs';
 import { startStaticServer } from './lib/static-server.mjs';
 import { launchSession, sleep } from './lib/browser-harness.mjs';
 import { scaffoldNewGame } from './new-game.mjs';
@@ -24,12 +25,42 @@ const CASES = [
   { slug: 'smoke-blank', opts: { archetype: 'blank', art: 'blueprint-schematic', hudStyle: 'minimal-floating', tone: 'cerebral-clinical', lighting: 'studio-flat', metaProg: 'star-rating-mastery', pacing: 'zen-meditative', controls: 'mouse-only-tactical', palette: 'style-native', failState: 'no-fail-cozy', combat: 'non-violent-puzzle', ai: 'passive-ambient-wildlife', vfx: 'minimal-clean', session: 'endless-chill', economy: 'none-pure-skill', narrative: 'environmental-props', feel: 'grid-step-crisp', camJuice: 'motion-safe-reduced', progCurve: 'flat-skill-pure', worldScale: 'single-screen-board', soundMix: 'streamer-safe-no-music', uiDensity: 'minimal-corner-chips', a11y: 'zero-flashing-photosensitive', foley: 'organic-nature-water', anim: 'minimal-fade-cut', scoring: 'cozy-unscored-sandbox' } },
 ];
 
+async function probeEffects(browser) {
+  const bundle = await build({
+    entryPoints: [path.join(ROOT, 'tools/lib/vfx-probe.ts')], tsconfig: path.join(ROOT, 'tsconfig.base.json'),
+    bundle: true, format: 'iife', globalName: 'probe', platform: 'browser', write: false, minify: true,
+  });
+  const effects = [];
+  for (const mode of ['2d', '3d', 'canvas2d', 'canvas2d-cpu']) {
+    const page = await browser.newPage();
+    const errors = [];
+    page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    page.on('pageerror', e => errors.push(e.message));
+    try {
+      if (mode === 'canvas2d-cpu') await page.evaluate(() => {
+        const get = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = function (id, ...args) {
+          return id === 'webgl2' ? null : get.call(this, id, ...args);
+        };
+      });
+      await page.addScriptTag({ content: bundle.outputFiles[0].text });
+      const result = await page.evaluate(m => window.probe.run(m), mode === 'canvas2d-cpu' ? 'canvas2d' : mode);
+      if (errors.length) throw new Error(errors.join('\n'));
+      effects.push({ ...result, mode });
+    } finally {
+      await page.close();
+    }
+  }
+  return effects;
+}
+
 export async function runBrowserE2ESmoke(opts = {}) {
   const tmpGames = fs.mkdtempSync(path.join(os.tmpdir(), 'og-browser-e2e-'));
   const server = await startStaticServer({ rootDir: tmpGames });
   const session = await launchSession({ server, gpu: opts.gpu });
   const results = [];
   try {
+    const effects = await probeEffects(session.browser);
     for (const c of CASES) {
       const t0 = Date.now();
       const scaf = scaffoldNewGame({ slug: c.slug, ...c.opts, gamesDir: tmpGames, writeCatalog: false });
@@ -37,6 +68,11 @@ export async function runBrowserE2ESmoke(opts = {}) {
       const pageErrors = [];
       const ctx = await session.browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
       const page = await ctx.newPage();
+      await page.route(/^https?:/, route => {
+        if (new URL(route.request().url()).origin === new URL(server.url).origin) return route.continue();
+        pageErrors.push(`Unexpected external request to ${route.request().url()}`);
+        return route.abort();
+      });
       page.on('pageerror', (err) => pageErrors.push(String(err?.message || err)));
       page.on('response', (res) => {
         if (res.status() >= 400 && !res.url().endsWith('/favicon.ico')) {
@@ -102,6 +138,7 @@ export async function runBrowserE2ESmoke(opts = {}) {
       ok: results.every((r) => r.ok),
       gpu: session.gpu,
       renderer: session.renderer,
+      effects,
       results,
     };
   } finally {

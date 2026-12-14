@@ -17,6 +17,7 @@
       "@engine": ["./engine/index.ts"],
       "@engine/2d": ["./engine/2d.ts"],
       "@engine/3d": ["./engine/3d.ts"],
+      "@engine/vfx": ["./engine/vfx.ts"],
       "@engine/matrix": ["./engine/matrix.ts"],
       "@engine/*": ["./engine/*"]
     }
