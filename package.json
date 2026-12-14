@@ -41,6 +41,7 @@
   },
   "scripts": {
     "serve": "node tools/serve.mjs",
+    "antgames": "node tools/antgames.mjs",
     "assets": "node tools/assets.mjs",
     "vfx": "node tools/vfx.mjs",
     "vfx:verify": "node tools/vfx.mjs verify",

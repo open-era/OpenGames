@@ -28,6 +28,8 @@ const BOOL_FLAGS = new Set([
   'help',
   'force',
   'transparent',
+  'no-draco',
+  'online',
   'build',
   'no-gate',
   'allow-prototype',
