@@ -3,7 +3,24 @@
  * Scales cleanly across 3+ minutes (Waves 1..6+) with boss milestones on stages 4 and 6+.
  */
 
-import type { MedalTier, StageDefinition } from './types.ts';
+import type { MedalTier, StageDefinition, TargetKind } from './types.ts';
+
+export function targetSpec(kind: TargetKind): { radius: number; w: number; h: number; hp: number; points: number; bobAmp: number } {
+  switch (kind) {
+    case 'buoy':
+      return { radius: 32, w: 66, h: 78, hp: 1, points: 100, bobAmp: 6 };
+    case 'skiff':
+      return { radius: 36, w: 90, h: 72, hp: 1, points: 140, bobAmp: 5 };
+    case 'vane':
+      return { radius: 34, w: 72, h: 84, hp: 2, points: 180, bobAmp: 4 };
+    case 'corsair':
+      return { radius: 40, w: 102, h: 78, hp: 2, points: 240, bobAmp: 5 };
+    case 'bell':
+      return { radius: 34, w: 72, h: 84, hp: 99, points: 120, bobAmp: 5 };
+    case 'galleon':
+      return { radius: 66, w: 156, h: 114, hp: 3, points: 500, bobAmp: 7 };
+  }
+}
 
 export const CAMPAIGN_STAGES: readonly StageDefinition[] = [
   {
@@ -18,8 +35,8 @@ export const CAMPAIGN_STAGES: readonly StageDefinition[] = [
     spawns: [
       { kind: 'buoy', x: 540, y: 504, patrolAmpX: 28, patrolAmpY: 0, patrolSpeed: 0.8, phase: 0.0 },
       { kind: 'skiff', x: 780, y: 492, patrolAmpX: 95, patrolAmpY: 0, patrolSpeed: 1.15, phase: 1.2 },
-      { kind: 'buoy', x: 960, y: 468, patrolAmpX: 36, patrolAmpY: 42, patrolSpeed: 1.0, phase: 2.3 },
-      { kind: 'bell', x: 760, y: 396, patrolAmpX: 46, patrolAmpY: 16, patrolSpeed: 0.9, phase: 0.5 },
+      { kind: 'buoy', x: 1020, y: 468, patrolAmpX: 36, patrolAmpY: 42, patrolSpeed: 1.0, phase: 2.3 },
+      { kind: 'bell', x: 760, y: 330, patrolAmpX: 46, patrolAmpY: 16, patrolSpeed: 0.9, phase: 0.5 },
     ],
   },
   {
@@ -32,10 +49,10 @@ export const CAMPAIGN_STAGES: readonly StageDefinition[] = [
     isBossStage: false,
     lightingShift: 0.22,
     spawns: [
-      { kind: 'vane', x: 580, y: 470, patrolAmpX: 40, patrolAmpY: 24, patrolSpeed: 1.05, phase: 0.3 },
-      { kind: 'skiff', x: 820, y: 506, patrolAmpX: 115, patrolAmpY: 0, patrolSpeed: 1.35, phase: 1.7 },
-      { kind: 'buoy', x: 1030, y: 372, patrolAmpX: 50, patrolAmpY: 54, patrolSpeed: 1.15, phase: 2.8 },
-      { kind: 'vane', x: 910, y: 498, patrolAmpX: 45, patrolAmpY: 0, patrolSpeed: 0.9, phase: 3.9 },
+      { kind: 'vane', x: 520, y: 470, patrolAmpX: 40, patrolAmpY: 24, patrolSpeed: 1.05, phase: 0.3 },
+      { kind: 'skiff', x: 760, y: 506, patrolAmpX: 85, patrolAmpY: 0, patrolSpeed: 1.35, phase: 1.7 },
+      { kind: 'buoy', x: 1030, y: 308, patrolAmpX: 50, patrolAmpY: 54, patrolSpeed: 1.15, phase: 2.8 },
+      { kind: 'vane', x: 995, y: 498, patrolAmpX: 45, patrolAmpY: 0, patrolSpeed: 0.9, phase: 3.9 },
       { kind: 'bell', x: 730, y: 274, patrolAmpX: 60, patrolAmpY: 20, patrolSpeed: 1.0, phase: 0.8 },
     ],
   },
@@ -49,8 +66,8 @@ export const CAMPAIGN_STAGES: readonly StageDefinition[] = [
     isBossStage: false,
     lightingShift: 0.48,
     spawns: [
-      { kind: 'corsair', x: 740, y: 506, patrolAmpX: 84, patrolAmpY: 0, patrolSpeed: 1.1, phase: 0.4 },
-      { kind: 'skiff', x: 560, y: 486, patrolAmpX: 72, patrolAmpY: 0, patrolSpeed: 1.3, phase: 1.8 },
+      { kind: 'corsair', x: 775, y: 506, patrolAmpX: 74, patrolAmpY: 0, patrolSpeed: 1.1, phase: 0.4 },
+      { kind: 'skiff', x: 515, y: 486, patrolAmpX: 58, patrolAmpY: 0, patrolSpeed: 1.3, phase: 1.8 },
       { kind: 'vane', x: 930, y: 342, patrolAmpX: 64, patrolAmpY: 46, patrolSpeed: 1.2, phase: 2.6 },
       { kind: 'corsair', x: 1060, y: 512, patrolAmpX: 76, patrolAmpY: 0, patrolSpeed: 1.05, phase: 3.4 },
       { kind: 'bell', x: 640, y: 262, patrolAmpX: 68, patrolAmpY: 18, patrolSpeed: 1.1, phase: 1.1 },
@@ -67,8 +84,8 @@ export const CAMPAIGN_STAGES: readonly StageDefinition[] = [
     lightingShift: 0.72,
     spawns: [
       { kind: 'galleon', x: 920, y: 472, patrolAmpX: 120, patrolAmpY: 12, patrolSpeed: 0.72, phase: 0.0 },
-      { kind: 'buoy', x: 560, y: 360, patrolAmpX: 46, patrolAmpY: 48, patrolSpeed: 1.25, phase: 1.4 },
-      { kind: 'bell', x: 680, y: 244, patrolAmpX: 72, patrolAmpY: 18, patrolSpeed: 1.05, phase: 2.1 },
+      { kind: 'buoy', x: 505, y: 360, patrolAmpX: 46, patrolAmpY: 48, patrolSpeed: 1.25, phase: 1.4 },
+      { kind: 'bell', x: 740, y: 244, patrolAmpX: 72, patrolAmpY: 18, patrolSpeed: 1.05, phase: 2.1 },
     ],
   },
   {
@@ -81,12 +98,12 @@ export const CAMPAIGN_STAGES: readonly StageDefinition[] = [
     isBossStage: false,
     lightingShift: 0.9,
     spawns: [
-      { kind: 'corsair', x: 680, y: 508, patrolAmpX: 90, patrolAmpY: 0, patrolSpeed: 1.25, phase: 0.2 },
-      { kind: 'vane', x: 840, y: 320, patrolAmpX: 78, patrolAmpY: 54, patrolSpeed: 1.35, phase: 1.6 },
-      { kind: 'skiff', x: 990, y: 498, patrolAmpX: 110, patrolAmpY: 0, patrolSpeed: 1.5, phase: 2.4 },
-      { kind: 'corsair', x: 1080, y: 510, patrolAmpX: 70, patrolAmpY: 0, patrolSpeed: 1.2, phase: 3.8 },
-      { kind: 'buoy', x: 540, y: 338, patrolAmpX: 48, patrolAmpY: 56, patrolSpeed: 1.35, phase: 0.9 },
-      { kind: 'bell', x: 750, y: 236, patrolAmpX: 82, patrolAmpY: 22, patrolSpeed: 1.15, phase: 2.9 },
+      { kind: 'corsair', x: 590, y: 508, patrolAmpX: 78, patrolAmpY: 0, patrolSpeed: 1.25, phase: 0.2 },
+      { kind: 'vane', x: 958, y: 320, patrolAmpX: 70, patrolAmpY: 54, patrolSpeed: 1.35, phase: 1.6 },
+      { kind: 'skiff', x: 875, y: 498, patrolAmpX: 80, patrolAmpY: 0, patrolSpeed: 1.5, phase: 2.4 },
+      { kind: 'corsair', x: 1125, y: 510, patrolAmpX: 50, patrolAmpY: 0, patrolSpeed: 1.2, phase: 3.8 },
+      { kind: 'buoy', x: 485, y: 338, patrolAmpX: 48, patrolAmpY: 56, patrolSpeed: 1.35, phase: 0.9 },
+      { kind: 'bell', x: 716, y: 236, patrolAmpX: 60, patrolAmpY: 22, patrolSpeed: 1.15, phase: 2.9 },
     ],
   },
 ];
@@ -112,10 +129,10 @@ export function getStageDefinition(stageNum: number): StageDefinition {
       isBossStage: true,
       lightingShift: 1.0,
       spawns: [
-        { kind: 'galleon', x: 920, y: 468, patrolAmpX: 132, patrolAmpY: 14, patrolSpeed: 0.8 * ampScale, phase: 0.4 },
-        { kind: 'corsair', x: 620, y: 510, patrolAmpX: 76, patrolAmpY: 0, patrolSpeed: 1.18 * ampScale, phase: 1.5 },
-        { kind: 'vane', x: 780, y: 294, patrolAmpX: 70, patrolAmpY: 42, patrolSpeed: 1.25 * ampScale, phase: 2.2 },
-        { kind: 'bell', x: 590, y: 238, patrolAmpX: 68, patrolAmpY: 18, patrolSpeed: 1.1, phase: 0.9 },
+        { kind: 'galleon', x: 946, y: 468, patrolAmpX: 116, patrolAmpY: 14, patrolSpeed: 0.8 * ampScale, phase: 0.4 },
+        { kind: 'corsair', x: 595, y: 510, patrolAmpX: 56, patrolAmpY: 0, patrolSpeed: 1.18 * ampScale, phase: 1.5 },
+        { kind: 'vane', x: 820, y: 270, patrolAmpX: 70, patrolAmpY: 42, patrolSpeed: 1.25 * ampScale, phase: 2.2 },
+        { kind: 'bell', x: 550, y: 238, patrolAmpX: 68, patrolAmpY: 18, patrolSpeed: 1.1, phase: 0.9 },
       ],
     };
   }
@@ -129,12 +146,12 @@ export function getStageDefinition(stageNum: number): StageDefinition {
     isBossStage: false,
     lightingShift: 0.85,
     spawns: [
-      { kind: 'corsair', x: 660, y: 508, patrolAmpX: 95, patrolAmpY: 0, patrolSpeed: 1.3 * ampScale, phase: 0.3 },
-      { kind: 'skiff', x: 860, y: 496, patrolAmpX: 125, patrolAmpY: 0, patrolSpeed: 1.45 * ampScale, phase: 1.4 },
+      { kind: 'corsair', x: 582, y: 508, patrolAmpX: 80, patrolAmpY: 0, patrolSpeed: 1.3 * ampScale, phase: 0.3 },
+      { kind: 'skiff', x: 870, y: 496, patrolAmpX: 82, patrolAmpY: 0, patrolSpeed: 1.45 * ampScale, phase: 1.4 },
       { kind: 'vane', x: 1010, y: 318, patrolAmpX: 76, patrolAmpY: 56, patrolSpeed: 1.35 * ampScale, phase: 2.5 },
-      { kind: 'corsair', x: 1090, y: 512, patrolAmpX: 70, patrolAmpY: 0, patrolSpeed: 1.2 * ampScale, phase: 3.7 },
-      { kind: 'buoy', x: 530, y: 332, patrolAmpX: 52, patrolAmpY: 52, patrolSpeed: 1.4 * ampScale, phase: 0.8 },
-      { kind: 'bell', x: 740, y: 232, patrolAmpX: 86, patrolAmpY: 22, patrolSpeed: 1.2, phase: 1.9 },
+      { kind: 'corsair', x: 1126, y: 512, patrolAmpX: 54, patrolAmpY: 0, patrolSpeed: 1.2 * ampScale, phase: 3.7 },
+      { kind: 'buoy', x: 500, y: 332, patrolAmpX: 52, patrolAmpY: 52, patrolSpeed: 1.4 * ampScale, phase: 0.8 },
+      { kind: 'bell', x: 740, y: 232, patrolAmpX: 70, patrolAmpY: 22, patrolSpeed: 1.2, phase: 1.9 },
     ],
   };
 }

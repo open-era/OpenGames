@@ -28,7 +28,11 @@
   - `enemy-corsair` (Enemy): Storm-Flare Corsair Gunboat with `0.80s`-telegraphed sea-flare mortar
   - `prop-bell` (Prop): Golden Harbor Extraction Bell Buoy (banks unbanked haul + restores ward)
   - `boss-brigantine` (Boss): Torchlit Ghost Brigantine with 3 glowing lantern weakpoints
-  - `prop-lighthouse` (Terrain): Stone Lighthouse Tower & Pier Brazier
+  - `prop-lighthouse` and `prop-brazier` show the stone tower and pier fire separately.
+  - `sea-flare` shows the animated hazard with the same halo used in play.
+  - `bullseye-sparks` and `harbor-reward` preview the pixel theme from [OpenVFX](../../docs/OPENVFX.md). The stage controls playback and the game supplies its own sound effects.
+
+Each patrol leaves at least 20 world units between neighboring sprite bounds along one axis, including the full range of wave bobbing.
 
 ## 4. Telegraphs (`>= 0.50s` Floor) & 3-Minute Escalating Stage Arc
 | Threat / Event | Telegraph Duration | Visual & Audio Cue | Player Counterplay |
@@ -37,6 +41,8 @@
 | **Gale-Vane Shutter** | `0.65s` | Brass shutter rim glows & clanks before snapping open/shut | Shoot during open window, or bank an elastic ricochet trick-shot |
 | **Corsair Sea-Flare** | `0.80s` | Crimson-gold fuse sparks grow on mortar + alarm whistle + dashed arc preview | Snipe the Corsair, shoot the flare mid-air (`INTERCEPT!`), or step along pier |
 | **Brigantine Broadside** | `0.85s` | Twin deck cannons glow bright vermilion + twin alarm chimes | Step left/right on pier bastion or snipe flares mid-air |
+
+The following times are pacing estimates. Each stage ends when its objectives are complete, so a skilled player can reach the encore earlier.
 
 - **Stage 1 (0:00–0:26) — Calm Harbor Dusk**: Gentle sea breeze, Driftwood Buoys, Lantern Skiff, Harbor Bell.
 - **Stage 2 (0:26–0:54) — Shifting Squall**: Gusting crosswinds + Shuttered Gale-Vanes (elastic ricochet armor).
@@ -47,5 +53,5 @@
 
 ## 5. Controls & Pure Simulation Invariants
 - **Mouse / Touch**: Aim & Hold Left Click (or Drag-Pull) to draw bow; Release to loose; Right Click to cancel draw.
-- **Keyboard / Gamepad**: `W/S` or `Up/Down` aim pitch; `A/D` or `Left/Right` step on pier to dodge flares; Hold `Space`/`Enter` (or Gamepad `A`) to draw & release; `Shift`/`E` Focus Breath; `B` Quick-Ring Bell focus; `P`/`Esc` Pause.
+- **Keyboard and gamepad** — Use `W/S` or `Up/Down` for vertical aim and `A/D` or `Left/Right` for movement. Hold and release `Space`, `Enter` or gamepad `A` for the primary action. Use `Shift` or `E` for Focus Breath and `P` or `Esc` to pause.
 - **Determinism**: Zero `Math.random`, wall clocks, or DOM inside `src/sim/`; 100% `ctx.rng` and fixed 60 Hz steps.

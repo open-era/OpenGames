@@ -266,7 +266,7 @@ export function mountVoyagerScreens(ctx: ScreenMountContext): CustomScreenHandle
       hint.style.display = 'none';
 
       const sBox = mk('div', 'dv-stat-box');
-      sBox.append(mk('span', 'dv-stat-k', ctx.t('screenBanked')), mk('span', 'dv-stat-v', String(insp.score)));
+      sBox.append(mk('span', 'dv-stat-k', ctx.t('screenFinalScore')), mk('span', 'dv-stat-v', String(insp.score)));
       const wBox = mk('div', 'dv-stat-box');
       wBox.append(mk('span', 'dv-stat-k', ctx.t('screenStageReached')), mk('span', 'dv-stat-v', ctx.t('hudStage', { n: world.stage })));
       const mBox = mk('div', 'dv-stat-box');

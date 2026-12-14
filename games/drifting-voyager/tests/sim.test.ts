@@ -2,6 +2,21 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { runHeadlessSimulation } from '@engine';
 import { cartridge } from '../src/cartridge.ts';
+import { CAMPAIGN_STAGES, getStageDefinition, targetSpec } from '../src/sim/stages.ts';
+
+test('patrol envelopes leave a visible gap in every authored and repeating layout', () => {
+  // Bound the entire path including vertical bobbing, independent of phase, speed or seed.
+  for (let stage = 1; stage <= CAMPAIGN_STAGES.length + 2; stage++) {
+    const routes = getStageDefinition(stage).spawns.map(route => ({ ...route, ...targetSpec(route.kind) }));
+    for (const [index, a] of routes.entries()) {
+      for (const b of routes.slice(0, index)) {
+        const dx = Math.abs(a.x - b.x) - a.patrolAmpX - b.patrolAmpX - (a.w + b.w) / 2;
+        const dy = Math.abs(a.y - b.y) - a.patrolAmpY - b.patrolAmpY - a.bobAmp - b.bobAmp - (a.h + b.h) / 2;
+        assert.ok(Math.max(dx, dy) >= 20, `Stage ${stage} has overlapping ${a.kind} and ${b.kind} patrols`);
+      }
+    }
+  }
+});
 
 test('drifting-voyager simulation is deterministic across identical seeds', () => {
   const a = runHeadlessSimulation(cartridge, { steps: 600, seed: 42, useBot: true, skill: 0.9 });

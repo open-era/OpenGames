@@ -7,11 +7,10 @@
 import { clamp, damp, getArtStyleRecipe, type GameMeta, type RenderFrameContext } from '@engine';
 import {
   bakeProceduralSurface,
-  createCanvas2DFx,
   createStageCanvas2D,
-  type Canvas2DFx,
   type StageCanvas2D,
 } from '@engine/2d';
+import type { Handle } from '@engine/vfx';
 import { sampleSightlinePreview } from '../sim/ballistics.ts';
 import {
   ARCHER_H,
@@ -24,13 +23,16 @@ import {
   type VoyagerEvent,
 } from '../sim/types.ts';
 import { drawOceanAndPierLayer, drawParallaxCoastLayer, drawSkyAndBeaconLayer } from './backdrop.ts';
+import { playVoyagerEffects } from './effects.ts';
 import { drawArticulatedBow, drawPixelArrow, getSpriteAtlas, type SpriteAtlas } from './sprites.ts';
 
 export interface VoyagerRenderer {
   readonly stage: StageCanvas2D;
   readonly atlas: SpriteAtlas;
   readonly surfaceTile: HTMLCanvasElement | null;
-  readonly fx: Canvas2DFx;
+  galleryImpact?: Handle;
+  galleryReward?: Handle;
+  runId?: number;
   camZoom: number;
   camFocusX: number;
   camFocusY: number;
@@ -50,12 +52,12 @@ export function setupVoyagerRenderer(
     viewHeight: WORLD_H,
     clearColor: '#090d1f',
     pixelArt: true,
+    vfx: { unit: 40, sound: false },
   });
   if (!stage) return null;
 
   const atlas = getSpriteAtlas();
   const surfaceTile = bakeProceduralSurface(art.surfaceKind, { width: 128, height: 128, seed: 1663 });
-  const fx = createCanvas2DFx({ maxParticles: 220, maxPopups: 36, maxRings: 28, densityScale: 0.9 });
 
   const windRibbons = Array.from({ length: 16 }, (_, i) => ({
     x: (i * 97) % WORLD_W,
@@ -69,7 +71,6 @@ export function setupVoyagerRenderer(
     stage,
     atlas,
     surfaceTile,
-    fx,
     camZoom: 1,
     camFocusX: WORLD_W * 0.5,
     camFocusY: WORLD_H * 0.5,
@@ -136,7 +137,7 @@ function drawPixelPedestal(
   ctx.fillText(title, x, py + h - 22);
 }
 
-/** Dedicated `?scene=gallery` Asset Proof Showcase displaying all 8 handcrafted 8-bit assets. */
+/** The gallery shows each sprite and two live OpenVFX samples at the game's pixel scale. */
 function renderGalleryScene(
   w: DriftingWorld,
   frame: RenderFrameContext,
@@ -183,12 +184,12 @@ function renderGalleryScene(
   c.fillText('DRIFTING VOYAGER — 8-BIT PIXEL ASSET GALLERY', WORLD_W * 0.5, 46);
   stage.recordCraftedDraw(3, true);
 
-  // Layer 3 & 4: 2x4 Studio Pedestal Grid
+  // Layer 3 & 4: 2x6 Studio Pedestal Grid
   stage.markLayer();
-  const cols = 4;
-  const cardW = 278;
+  const cols = 6;
+  const cardW = 190;
   const cardH = 264;
-  const gapX = 24;
+  const gapX = 16;
   const gapY = 26;
   const startX = (WORLD_W - (cols * cardW + (cols - 1) * gapX)) * 0.5 + cardW * 0.5;
   const startY = 232;
@@ -231,6 +232,22 @@ function renderGalleryScene(
       },
     },
     {
+      title: 'SEA FLARE',
+      tag: 'HAZARD',
+      draw: (cx, cy) => drawSeaFlare(c, atlas.seaFlare[Math.floor(stepTime * 10) % 2]!, cx, cy),
+    },
+    {
+      title: 'BULLSEYE SPARKS',
+      tag: 'OPENVFX IMPACT',
+      draw: (cx, cy) => {
+        if (!r.galleryImpact?.alive) {
+          r.galleryImpact = stage.vfx.cue('hit.crit', {
+            x: cx, y: cy - 14, offset: 0.08, speed: 0.15, scale: 0.72, shake: 0, hitstop: 0,
+          });
+        }
+      },
+    },
+    {
       title: 'FLARE CORSAIR',
       tag: 'ENEMY TURRET',
       draw: (cx, cy) => {
@@ -261,13 +278,28 @@ function renderGalleryScene(
       },
     },
     {
-      title: 'LIGHTHOUSE & BRAZIER',
+      title: 'LIGHTHOUSE',
       tag: 'WORLD LANDMARK',
       draw: (cx, cy) => {
         const lh = atlas.lighthouse;
-        c.drawImage(lh, Math.round(cx - 58), Math.round(cy - 92), Math.round(lh.width * 0.92), Math.round(lh.height * 0.92));
+        c.drawImage(lh, Math.round(cx - lh.width / 2), Math.round(cy + 52 - lh.height));
+      },
+    },
+    {
+      title: 'PIER BRAZIER',
+      tag: 'SCENERY',
+      draw: (cx, cy) => {
         const br = atlas.brazier[f3]!;
-        c.drawImage(br, Math.round(cx + 22), Math.round(cy - br.height + 52));
+        c.drawImage(br, Math.round(cx - br.width / 2), Math.round(cy - br.height + 52));
+      },
+    },
+    {
+      title: 'HARBOR REWARD',
+      tag: 'OPENVFX PICKUP',
+      draw: (cx, cy) => {
+        if (!r.galleryReward?.alive) {
+          r.galleryReward = stage.vfx.cue('pickup.gem', { x: cx, y: cy + 2, text: '+250', offset: 0.16, speed: 0.2 });
+        }
       },
     },
   ];
@@ -462,6 +494,15 @@ function drawTargetActor(
   ctx.restore();
 }
 
+function drawSeaFlare(c: CanvasRenderingContext2D, sprite: HTMLCanvasElement, x: number, y: number): void {
+  const glow = c.createRadialGradient(x, y, 4, x, y, 34);
+  glow.addColorStop(0, 'rgba(255, 73, 41, 0.45)');
+  glow.addColorStop(1, 'rgba(255, 73, 41, 0)');
+  c.fillStyle = glow;
+  c.fillRect(Math.round(x - 34), Math.round(y - 34), 68, 68);
+  c.drawImage(sprite, Math.round(x - sprite.width / 2), Math.round(y - sprite.height / 2));
+}
+
 export function renderDriftingWorld(
   w: DriftingWorld,
   frame: RenderFrameContext,
@@ -473,80 +514,20 @@ export function renderDriftingWorld(
     return;
   }
 
-  const { stage, atlas, fx } = r;
-  // Stepped 12fps animation cadence (`stepped-stopmotion-12fps`)
+  const { stage, atlas } = r;
+  const c = stage.beginFrame(frame);
   const stepTime = Math.floor(frame.time * 12) / 12;
-  const rawDt = frame.time >= r.lastTime ? frame.time - r.lastTime : 1 / 60;
-  r.lastTime = frame.time;
-  const dt = clamp(rawDt > 0 ? rawDt : 1 / 60, 1 / 120, 0.05);
-
-  // Process simulation events into juice + ink-calligraphic pixel VFX (stagger simultaneous popups >= 44px)
-  let popupLane = 0;
-  const emitPopup = (
-    text: string,
-    x: number,
-    y: number,
-    opts: { color: string; fontSize: number; lifeSec: number; riseSpeed?: number },
-  ): void => {
-    const laneOffset = popupLane * 44;
-    popupLane += 1;
-    fx.popup(text, x, Math.max(92, y - laneOffset), opts);
-  };
-
-  for (const ev of events) {
-    if (ev.kind === 'shoot') {
-      fx.burst(ev.x, ev.y, { count: 6, color: ev.focused ? '#7dd3fc' : '#ffd15c', speedMin: 40, speedMax: 120, sizeMin: 3, sizeMax: 5, lifeSec: 0.28, shape: 'square', gravity: 40 });
-    } else if (ev.kind === 'bullseye') {
-      frame.juice.hitstop(38);
-      frame.juice.shake(0.28);
-      fx.ring(ev.x, ev.y, { color: '#ffd15c', startRadius: 10, endRadius: 68, lineWidth: 4, lifeSec: 0.36 });
-      fx.burst(ev.x, ev.y, { count: 16, color: '#ffd15c', speedMin: 80, speedMax: 240, sizeMin: 4, sizeMax: 7, lifeSec: 0.48, shape: 'square', gravity: 180 });
-      fx.burst(ev.x, ev.y, { count: 10, color: '#e63956', speedMin: 60, speedMax: 180, sizeMin: 3, sizeMax: 6, lifeSec: 0.42, shape: 'spark', gravity: 140 });
-      emitPopup(frame.t('popupBullseye', { pts: ev.points }), ev.x, ev.y - 24, { color: '#ffd15c', fontSize: 19, lifeSec: 0.92 });
-    } else if (ev.kind === 'hit') {
-      frame.juice.hitstop(22);
-      frame.juice.shake(0.16);
-      fx.ring(ev.x, ev.y, { color: '#f4e4c1', startRadius: 8, endRadius: 44, lineWidth: 3, lifeSec: 0.28 });
-      fx.burst(ev.x, ev.y, { count: 10, color: '#b37547', speedMin: 60, speedMax: 170, sizeMin: 3, sizeMax: 6, lifeSec: 0.4, shape: 'square', gravity: 220 });
-      emitPopup(`+${ev.points}`, ev.x, ev.y - 18, { color: '#f4e4c1', fontSize: 16, lifeSec: 0.72 });
-    } else if (ev.kind === 'ricochet') {
-      frame.juice.shake(0.14);
-      fx.ring(ev.x, ev.y, { color: '#94a3b8', startRadius: 6, endRadius: 38, lineWidth: 3, lifeSec: 0.24 });
-      fx.burst(ev.x, ev.y, { count: 10, color: '#ffd15c', speedMin: 90, speedMax: 210, sizeMin: 3, sizeMax: 5, lifeSec: 0.32, shape: 'spark', gravity: 160 });
-      emitPopup(frame.t('popupClang'), ev.x, ev.y - 18, { color: '#cbd5e1', fontSize: 15, lifeSec: 0.6 });
-    } else if (ev.kind === 'splash') {
-      fx.burst(ev.x, ev.y, { count: 9, color: '#7dd3fc', speedMin: 40, speedMax: 145, sizeMin: 3, sizeMax: 6, lifeSec: 0.42, shape: 'square', gravity: 280 });
-    } else if (ev.kind === 'bank') {
-      frame.juice.shake(0.22);
-      fx.ring(ev.x, ev.y, { color: '#ffd15c', startRadius: 12, endRadius: 82, lineWidth: 4, lifeSec: 0.44 });
-      fx.burst(ev.x, ev.y, { count: 18, color: '#ffd15c', speedMin: 70, speedMax: 220, sizeMin: 4, sizeMax: 7, lifeSec: 0.55, shape: 'square', gravity: 120 });
-      emitPopup(frame.t('popupBanked', { pts: ev.amount }), ev.x, ev.y - 26, { color: '#ffd15c', fontSize: 20, lifeSec: 1.0 });
-    } else if (ev.kind === 'intercept') {
-      frame.juice.hitstop(32);
-      frame.juice.shake(0.24);
-      fx.ring(ev.x, ev.y, { color: '#38bdf8', startRadius: 10, endRadius: 62, lineWidth: 4, lifeSec: 0.34 });
-      fx.burst(ev.x, ev.y, { count: 14, color: '#fb7185', speedMin: 80, speedMax: 230, sizeMin: 4, sizeMax: 7, lifeSec: 0.45, shape: 'spark', gravity: 100 });
-      emitPopup(frame.t('popupIntercept', { pts: ev.points }), ev.x, ev.y - 20, { color: '#7dd3fc', fontSize: 18, lifeSec: 0.88 });
-    } else if (ev.kind === 'playerHit') {
-      frame.juice.hitstop(44);
-      frame.juice.shake(0.42);
-      if (!frame.reducedMotion) frame.juice.screenFlash(0xe63956, 0.24, 210);
-      fx.burst(ev.x, ev.y, { count: 18, color: '#fb7185', speedMin: 80, speedMax: 240, sizeMin: 4, sizeMax: 7, lifeSec: 0.52, shape: 'square', gravity: 180 });
-      const msg = ev.lostLoot > 0 ? frame.t('popupWardLost', { lost: ev.lostLoot }) : frame.t('popupWardShattered');
-      emitPopup(msg, ev.x + 28, ev.y - 34, { color: '#fb7185', fontSize: 18, lifeSec: 0.98 });
-    } else if (ev.kind === 'stageClear') {
-      if (!frame.reducedMotion) frame.juice.screenFlash(0xffd15c, 0.16, 220);
-      fx.ring(WORLD_W * 0.5, 248, { color: '#ffd15c', startRadius: 14, endRadius: 76, lineWidth: 4, lifeSec: 0.42 });
-      const medalLabel = frame.t(`medal${ev.medal}`);
-      emitPopup(frame.t('popupStageClear', { n: ev.stage, medal: medalLabel, bonus: ev.bonus }), WORLD_W * 0.5, 248, { color: '#ffd15c', fontSize: 22, lifeSec: 0.92, riseSpeed: 24 });
-    } else if (ev.kind === 'bossReveal') {
-      r.bossZoomTimer = 1.1;
-      frame.juice.shake(0.28);
-      emitPopup(frame.t('popupBossReveal'), WORLD_W * 0.58, 246, { color: '#5eead4', fontSize: 22, lifeSec: 1.05, riseSpeed: 24 });
-    }
+  if (frame.runId !== r.runId || frame.time < r.lastTime) {
+    r.bossZoomTimer = r.lastTime = 0;
+    r.camFocusX = WORLD_W / 2;
+    r.camFocusY = WORLD_H / 2;
+    r.camZoom = 1;
+    r.runId = frame.runId;
   }
-
-  fx.step(dt);
+  const dt = clamp(frame.time - r.lastTime, 0, 0.05);
+  r.lastTime = frame.time;
+  if (events.some(event => event.kind === 'bossReveal')) r.bossZoomTimer = 1.1;
+  playVoyagerEffects(stage.vfx, events, frame);
 
   // Cinematic Dolly-Zoom camera (`cinematic-dolly-zoom`): subtle zoom on full draw & boss reveal
   if (r.bossZoomTimer > 0) r.bossZoomTimer = Math.max(0, r.bossZoomTimer - dt);
@@ -569,7 +550,6 @@ export function renderDriftingWorld(
   stage.camera.x = r.camFocusX;
   stage.camera.y = r.camFocusY;
 
-  const c = stage.beginFrame(frame);
   stage.beginWorldSpace();
 
   // LAYERS 1, 2, 3: Twilight Sky & Beacon, Coastal Cliffs & Lighthouse, Torchlit Waves & Pier
@@ -652,13 +632,7 @@ export function renderDriftingWorld(
   const flareFrame = Math.floor(stepTime * 10) % 2;
   for (const fl of w.flares) {
     if (!fl.active) continue;
-    const sp = atlas.seaFlare[flareFrame]!;
-    const fg = c.createRadialGradient(fl.x, fl.y, 4, fl.x, fl.y, 34);
-    fg.addColorStop(0, 'rgba(255, 73, 41, 0.45)');
-    fg.addColorStop(1, 'rgba(255, 73, 41, 0)');
-    c.fillStyle = fg;
-    c.fillRect(Math.round(fl.x - 34), Math.round(fl.y - 34), 68, 68);
-    c.drawImage(sp, Math.round(fl.x - sp.width * 0.5), Math.round(fl.y - sp.height * 0.5));
+    drawSeaFlare(c, atlas.seaFlare[flareFrame]!, fl.x, fl.y);
     stage.recordCraftedDraw(4, true);
   }
 
@@ -714,6 +688,9 @@ export function renderDriftingWorld(
     c.fillRect(bx, by, fillW, 8);
   }
 
+  // Keep the live effects below time-sensitive notices and the HUD.
+  stage.vfx.draw();
+
   // Wind-shift telegraph warning banner at upper cove sky (localized)
   if (frame.mode === 'playing' && w.wind.telegraphSec > 0) {
     const arrowTxt = w.wind.target >= 0 ? '>>>' : '<<<';
@@ -757,10 +734,6 @@ export function renderDriftingWorld(
     c.fillText(bannerTxt, WORLD_W * 0.5, 145);
     c.restore();
   }
-
-  // Render pooled particle bursts, rings & popups
-  fx.render(c);
-  stage.recordCraftedDraw(8, true);
 
   stage.endFrame(frame);
 }
