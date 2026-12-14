@@ -1,8 +1,8 @@
 node_modules/
 .opengames/
 .shots/
-games/*/.shots/
-games/*/dist/*.check-*.html
+/catalog.js
+/games/*/dist/
 packages-out/
 *.log
 __pycache__/
