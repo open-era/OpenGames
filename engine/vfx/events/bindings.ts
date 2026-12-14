@@ -1,0 +1,46 @@
+// Default bindings from game events to effects. A game passes these to createVfx({ events: BINDINGS });
+// a theme may replace individual entries. For an event with no entry here, fx.cue() plays the first installed
+// effect that lists the event as one it answers; when there is none it does nothing and warns once. Coverage is
+// reported in the registry.
+import type { Binding } from '../core/types.ts';
+
+export const BINDINGS: Readonly<Record<string, Binding>> = {
+  'hit.light': { effect: 'impact.hit-spark', intensity: 0.8 },
+  'hit.heavy': { effect: 'impact.hit-spark', intensity: 1.6, params: { sparks: 20 } },
+  'hit.crit': { effect: 'impact.hit-spark', intensity: 2, scale: 1.2, params: { sparks: 26, spread: 6.28 } },
+  'bullet.impact': { effect: 'impact.hit-spark', intensity: 0.7, scale: 0.8, params: { spread: 1.2 } },
+  'attack.slash': { effect: 'slash.arc' },
+  'attack.melee': { effect: 'slash.arc', params: { sweep: 2 } },
+  'attack.heavy': { effect: 'slash.arc', intensity: 1.5, params: { reach: 1.8, width: 0.8, sweep: 3.2 } },
+  'attack.shoot': { effect: 'projectile.bolt', params: { flight: 0.25, size: 0.16 } },
+  'projectile.fire': { effect: 'projectile.bolt' },
+  'spell.cast': { effect: 'projectile.bolt', intensity: 1.3, params: { size: 0.34, flight: 0.5 } },
+  'spell.lightning': { effect: 'lightning.strike' },
+  'strike.lightning': { effect: 'lightning.strike', intensity: 1.3 },
+  'weather.thunder': { effect: 'lightning.strike', scale: 1.6 },
+  'explode.small': { effect: 'explosion.blast', scale: 0.7 },
+  'explode.large': { effect: 'explosion.blast', scale: 1.6, intensity: 1.5 },
+  'barrel.explode': { effect: 'explosion.blast' },
+  'death.enemy': { effect: 'explosion.blast', scale: 0.6, intensity: 0.8 },
+  'player.death': { effect: 'transition.iris' },
+  'spawn.portal': { effect: 'portal.swirl' },
+  'portal.open': { effect: 'portal.swirl' },
+  'teleport.gate': { effect: 'portal.swirl', scale: 1.2 },
+  heal: { effect: 'heal.aura', hold: 2.5 },
+  'buff.regen': { effect: 'heal.aura' },
+  'pickup.health': { effect: 'heal.aura', hold: 1.2, scale: 0.8 },
+  'shield.on': { effect: 'shield.bubble' },
+  'buff.defense': { effect: 'shield.bubble', scale: 0.9 },
+  invincible: { effect: 'shield.bubble', intensity: 1.4 },
+  'pickup.coin': { effect: 'pickup.coin' },
+  'pickup.gem': { effect: 'pickup.coin', intensity: 1.3, params: { sparkles: 12 } },
+  'score.gain': { effect: 'pickup.coin', scale: 0.8, params: { sparkles: 3 } },
+  'weather.rain': { effect: 'weather.rain' },
+  'weather.storm': { effect: 'weather.rain', intensity: 1.8 },
+  'scene.change': { effect: 'transition.iris' },
+  'level.complete': { effect: 'transition.iris', params: { hold: 0.3 } },
+  'level.start': { effect: 'transition.iris', params: { hold: 0.1 } },
+  graze: { effect: 'signature.gravity-of-sparks' },
+  'charge.gather': { effect: 'signature.gravity-of-sparks', params: { pullStrength: 1.8, rate: 22 } },
+  absorb: { effect: 'signature.gravity-of-sparks', params: { pullStrength: 2.4 } },
+};
