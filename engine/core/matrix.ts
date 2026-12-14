@@ -168,9 +168,9 @@ export interface MatrixAxesSummary {
 }
 
 const MODE_PRIMITIVES: Readonly<Record<GameRenderMode, readonly string[]>> = {
-  '2d': ['createStage2D', 'getPalette2DForArtStyle', 'bakeTerrainTexture2D'],
-  '3d': ['createStage3D', 'applyArtStyle3D', 'bakeProceduralPbrMaterial'],
-  canvas2d: ['createStageCanvas2D', 'bakeProceduralSurface'],
+  '2d': ['createStage2D', 'getPalette2DForArtStyle', 'bakeTerrainTexture2D', 'StageVfx'],
+  '3d': ['createStage3D', 'applyArtStyle3D', 'bakeProceduralPbrMaterial', 'StageVfx'],
+  canvas2d: ['createStageCanvas2D', 'bakeProceduralSurface', 'StageVfx'],
   custom: ['defineGame'],
 };
 

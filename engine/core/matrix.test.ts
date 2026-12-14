@@ -208,6 +208,11 @@ test('catalog cardinalities, uniqueness, type guards, and listMatrixAxes match a
     assert.equal(isViewportOrientation(g.defaultOrientation), true);
     assert.ok(g.playbook.startsWith('docs/'));
     assert.ok(g.enginePrimitives.length > 0);
+    const bp = composeGameBlueprint({ genre: id });
+    if (bp.mode !== 'custom') assert.ok(bp.enginePrimitives.includes('StageVfx'), id);
+    for (const legacy of ['ParticleSystem2D', 'createCanvas2DFx', 'createBurstParticles3D', 'createTrailRibbon3D']) {
+      assert.ok(!bp.enginePrimitives.includes(legacy), `Genre ${id} still recommends ${legacy}`);
+    }
     assert.equal(g.enginePrimitives.includes('overlapCircleCircle2D'), false, `Genre ${id} references removed overlapCircleCircle2D`);
   }
   for (const id of PHYSICS_MODEL_IDS) {

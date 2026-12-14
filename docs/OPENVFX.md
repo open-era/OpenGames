@@ -41,7 +41,17 @@ The stage mounts a host on first use. The simulation clock freezes playback duri
 
 Canvas2D works without WebGL2 through a simplified painter for OpenVFX particles, rings, text and ribbons. Custom GLSL layers and scene distortion require WebGL2. Design gameplay cues so they remain legible with reduced motion or the simplified painter.
 
-Legacy `stage.particles`, `createCanvas2DFx` and `createBurstParticles3D` calls use OpenVFX for burst motion and lifetime. Prefer `stage.vfx` in new games. The [3D starter](../templates/starter-3d/src/render/view.ts) follows two nozzles with OpenVFX trails. [Drifting Voyager](../games/drifting-voyager/src/render/effects.ts) combines event bindings with localized labels and pixel spray.
+The [3D starter](../templates/starter-3d/src/render/view.ts) moves two sustained OpenVFX trails with the craft. It keeps nozzle positions in craft space when a GLB replaces the original meshes. Adjust the offsets in [the craft rig](../templates/starter-3d/src/render/actors.ts) for a different model. [Drifting Voyager](../games/drifting-voyager/src/render/effects.ts) combines event bindings with localized labels and pixel spray.
+
+## Migrating existing games
+
+| Earlier helper | Use in a new renderer |
+| --- | --- |
+| `ParticleSystem2D`, `stage.particles`, `createBurstParticles3D` | Call `stage.vfx.cue('hit.light', position)` for a burst. |
+| `createCanvas2DFx` | Call `stage.vfx.cue('pickup.coin', { x, y, text: '+10' })` for a pickup and label. |
+| `createTrailRibbon3D` | Define an `fx.trail` layer with `defineEffect`, play it once, then call `handle.moveTo(x, y, z)` each frame. |
+
+The earlier burst helpers use OpenVFX for motion and lifetime. The standalone ribbon mesh remains available to games that manage each sample and its width themselves. Remove manual stepping and drawing when switching to `stage.vfx`.
 
 ## Inspect or update the library
 

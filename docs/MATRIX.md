@@ -253,7 +253,7 @@ Play styles configure active input devices, virtual touch overlay layout (`meta.
 | `turn-based` | Turn-Based | `mouse`, `touch`, `keyboard` | `tap-only` | `false` | `60` | `createTurnQueue` |
 | `realtime-with-pause` | Real-Time With Pause | `mouse`, `keyboard`, `touch` | `tap-only` | `false` | `60` | `createRegistry` |
 | `first-person-look` | First-Person Look | `keyboard`, `mouse`, `gamepad` | `dual-stick` | `true` | `60` | `raycastAABB3D` |
-| `vehicle-steering` | Vehicle / Flight Steering | `keyboard`, `gamepad`, `touch` | `stick-buttons` | `false` | `60` | `createTrailRibbon3D` |
+| `vehicle-steering` | Vehicle / Flight Steering | `keyboard`, `gamepad`, `touch` | `stick-buttons` | `false` | `60` | `defineEffect` |
 | `rhythm-timing` | Rhythm Timing | `keyboard`, `mouse`, `touch`, `gamepad` | `tap-only` | `false` | `120` | `createAudioDirector` |
 | `idle-incremental` | Idle / Incremental | `mouse`, `touch`, `keyboard` | `tap-only` | `false` | `60` | `createSaveStore` |
 | `narrative-choice` | Narrative Choice | `mouse`, `touch`, `keyboard` | `tap-only` | `false` | `60` | `createFsm`, `createSaveStore` |

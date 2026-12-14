@@ -86,7 +86,7 @@ export function createBurstParticles3D(maxParticles = 512): BurstParticles3D & {
   };
 }
 
-/** Smooth camera-aligned tapered HDR thruster / contrail ribbon VFX mesh. */
+/** @deprecated Prefer an OpenVFX trail and handle.moveTo(). This helper preserves manual mesh sampling. */
 export function createTrailRibbon3D(opts?: TrailRibbonOptions3D): TrailRibbon3D {
   const maxPoints = Math.max(4, Math.min(256, Math.trunc(opts?.maxPoints ?? 28)));
   const halfWidth = Math.max(0.01, (opts?.width ?? 0.36) * 0.5);
