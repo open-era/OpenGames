@@ -1,0 +1,83 @@
+{
+  "id": "drifting-voyager",
+  "title": "Drifting Voyager",
+  "description": "Draw your recurve bow against shifting midnight sea-gusts, intercept corsair flares, and ring the Harbor Bell to bank your haul.",
+  "genre": "Archery Wind Range",
+  "genreProfile": "avatar-action",
+  "artStyle": "pixel-8bit",
+  "genreId": "archery-wind-range",
+  "playStyle": "bow-draw-wind-aim",
+  "cameraStyle": "side-parallax-zoom",
+  "setting": "cozy-lighthouse-coast",
+  "loopStyle": "stage-campaign",
+  "audioStyle": "chiptune-8bit",
+  "physicsModel": "arrow-wind-ballistics",
+  "playerMode": "async-leaderboard",
+  "difficultyCurve": "steady-ramp",
+  "worldGen": "arena-single",
+  "hudStyle": "pixel-frame",
+  "tone": "bittersweet-nostalgic",
+  "lightingMood": "torchlit-colosseum",
+  "metaProgression": "star-rating-mastery",
+  "pacing": "brisk-arcade",
+  "controlScheme": "pointer-drag-drop",
+  "colorPaletteMood": "style-native",
+  "failStateStyle": "extraction-lose-loot",
+  "combatStyle": "projectile-ranged",
+  "aiBehavior": "pattern-choreographed",
+  "vfxDensity": "ink-calligraphic",
+  "sessionLength": "campaign-episodic",
+  "economyModel": "score-multiplier-chain",
+  "narrativeDelivery": "none-pure-arcade",
+  "physicsFeel": "elastic-bouncy",
+  "cameraJuice": "cinematic-dolly-zoom",
+  "progressionCurve": "flat-skill-pure",
+  "worldScale": "compact-arena",
+  "soundMix": "retro-mono-crunch",
+  "uiDensity": "balanced-arcade-bar",
+  "accessibilityPreset": "standard",
+  "proceduralAudioFoley": "retro-bitcrushed",
+  "animationStyle": "stepped-stopmotion-12fps",
+  "scoringStructure": "speedrun-timer-medal",
+  "mode": "canvas2d",
+  "preset": "retro-crt",
+  "musicMood": "cozy-chiptune",
+  "stage": "demo",
+  "quality": "polished",
+  "target": "demo",
+  "howToPlay": [
+    "Hold to draw your bowstring back while reading the live wind flag and target distance.",
+    "Compensate elevation and crosswind drift cleanly before releasing at peak draw focus.",
+    "Chain bullseyes across shifting wind gusts and moving targets to post a record range score."
+  ],
+  "controls": [
+    {
+      "action": "Aim & Draw Bow",
+      "keys": "Mouse Aim + Hold Left Click / Touch Drag"
+    },
+    {
+      "action": "Release / Cancel",
+      "keys": "Release / Right Click / Space"
+    },
+    {
+      "action": "Focus Breath",
+      "keys": "Shift / E"
+    },
+    {
+      "action": "Pause",
+      "keys": "Escape / P"
+    }
+  ],
+  "inputs": [
+    "mouse",
+    "touch",
+    "keyboard",
+    "gamepad"
+  ],
+  "languages": [
+    "en"
+  ],
+  "dev": {
+    "playQuery": "dev=1&auto=1&bot=1"
+  }
+}

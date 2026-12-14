@@ -1,0 +1,148 @@
+/**
+ * Authored 6-stage campaign progression for Drifting Voyager (`stage-campaign` + `steady-ramp`).
+ * Scales cleanly across 3+ minutes (Waves 1..6+) with boss milestones on stages 4 and 6+.
+ */
+
+import type { MedalTier, StageDefinition } from './types.ts';
+
+export const CAMPAIGN_STAGES: readonly StageDefinition[] = [
+  {
+    stage: 1,
+    name: 'HARBOR DUSK',
+    baseWind: -36,
+    windRange: 52,
+    shiftEverySec: 11.5,
+    parSec: 24,
+    isBossStage: false,
+    lightingShift: 0.0,
+    spawns: [
+      { kind: 'buoy', x: 540, y: 504, patrolAmpX: 28, patrolAmpY: 0, patrolSpeed: 0.8, phase: 0.0 },
+      { kind: 'skiff', x: 780, y: 492, patrolAmpX: 95, patrolAmpY: 0, patrolSpeed: 1.15, phase: 1.2 },
+      { kind: 'buoy', x: 960, y: 468, patrolAmpX: 36, patrolAmpY: 42, patrolSpeed: 1.0, phase: 2.3 },
+      { kind: 'bell', x: 760, y: 396, patrolAmpX: 46, patrolAmpY: 16, patrolSpeed: 0.9, phase: 0.5 },
+    ],
+  },
+  {
+    stage: 2,
+    name: 'SHIFTING SQUALL',
+    baseWind: 78,
+    windRange: 96,
+    shiftEverySec: 9.0,
+    parSec: 27,
+    isBossStage: false,
+    lightingShift: 0.22,
+    spawns: [
+      { kind: 'vane', x: 580, y: 470, patrolAmpX: 40, patrolAmpY: 24, patrolSpeed: 1.05, phase: 0.3 },
+      { kind: 'skiff', x: 820, y: 506, patrolAmpX: 115, patrolAmpY: 0, patrolSpeed: 1.35, phase: 1.7 },
+      { kind: 'buoy', x: 1030, y: 372, patrolAmpX: 50, patrolAmpY: 54, patrolSpeed: 1.15, phase: 2.8 },
+      { kind: 'vane', x: 910, y: 498, patrolAmpX: 45, patrolAmpY: 0, patrolSpeed: 0.9, phase: 3.9 },
+      { kind: 'bell', x: 730, y: 274, patrolAmpX: 60, patrolAmpY: 20, patrolSpeed: 1.0, phase: 0.8 },
+    ],
+  },
+  {
+    stage: 3,
+    name: 'CORSAIR COVE',
+    baseWind: -108,
+    windRange: 122,
+    shiftEverySec: 8.2,
+    parSec: 30,
+    isBossStage: false,
+    lightingShift: 0.48,
+    spawns: [
+      { kind: 'corsair', x: 740, y: 506, patrolAmpX: 84, patrolAmpY: 0, patrolSpeed: 1.1, phase: 0.4 },
+      { kind: 'skiff', x: 560, y: 486, patrolAmpX: 72, patrolAmpY: 0, patrolSpeed: 1.3, phase: 1.8 },
+      { kind: 'vane', x: 930, y: 342, patrolAmpX: 64, patrolAmpY: 46, patrolSpeed: 1.2, phase: 2.6 },
+      { kind: 'corsair', x: 1060, y: 512, patrolAmpX: 76, patrolAmpY: 0, patrolSpeed: 1.05, phase: 3.4 },
+      { kind: 'bell', x: 640, y: 262, patrolAmpX: 68, patrolAmpY: 18, patrolSpeed: 1.1, phase: 1.1 },
+    ],
+  },
+  {
+    stage: 4,
+    name: 'GHOST BRIGANTINE',
+    baseWind: 118,
+    windRange: 138,
+    shiftEverySec: 7.8,
+    parSec: 36,
+    isBossStage: true,
+    lightingShift: 0.72,
+    spawns: [
+      { kind: 'galleon', x: 920, y: 472, patrolAmpX: 120, patrolAmpY: 12, patrolSpeed: 0.72, phase: 0.0 },
+      { kind: 'buoy', x: 560, y: 360, patrolAmpX: 46, patrolAmpY: 48, patrolSpeed: 1.25, phase: 1.4 },
+      { kind: 'bell', x: 680, y: 244, patrolAmpX: 72, patrolAmpY: 18, patrolSpeed: 1.05, phase: 2.1 },
+    ],
+  },
+  {
+    stage: 5,
+    name: 'MIDNIGHT MAELSTROM',
+    baseWind: -142,
+    windRange: 158,
+    shiftEverySec: 7.0,
+    parSec: 33,
+    isBossStage: false,
+    lightingShift: 0.9,
+    spawns: [
+      { kind: 'corsair', x: 680, y: 508, patrolAmpX: 90, patrolAmpY: 0, patrolSpeed: 1.25, phase: 0.2 },
+      { kind: 'vane', x: 840, y: 320, patrolAmpX: 78, patrolAmpY: 54, patrolSpeed: 1.35, phase: 1.6 },
+      { kind: 'skiff', x: 990, y: 498, patrolAmpX: 110, patrolAmpY: 0, patrolSpeed: 1.5, phase: 2.4 },
+      { kind: 'corsair', x: 1080, y: 510, patrolAmpX: 70, patrolAmpY: 0, patrolSpeed: 1.2, phase: 3.8 },
+      { kind: 'buoy', x: 540, y: 338, patrolAmpX: 48, patrolAmpY: 56, patrolSpeed: 1.35, phase: 0.9 },
+      { kind: 'bell', x: 750, y: 236, patrolAmpX: 82, patrolAmpY: 22, patrolSpeed: 1.15, phase: 2.9 },
+    ],
+  },
+];
+
+/** Retrieve authored stage or generate an escalating endless storm stage for stages >= 6. */
+export function getStageDefinition(stageNum: number): StageDefinition {
+  const idx = Math.max(1, stageNum) - 1;
+  if (idx < CAMPAIGN_STAGES.length) {
+    return CAMPAIGN_STAGES[idx]!;
+  }
+  const cycle = idx - CAMPAIGN_STAGES.length;
+  const isBoss = cycle % 2 === 0;
+  const ampScale = Math.min(1.5, 1 + cycle * 0.12);
+  const windDir = cycle % 2 === 0 ? 1 : -1;
+  if (isBoss) {
+    return {
+      stage: stageNum,
+      name: `SOVEREIGN GALE ${stageNum}`,
+      baseWind: windDir * Math.min(185, 136 + cycle * 14),
+      windRange: Math.min(195, 152 + cycle * 12),
+      shiftEverySec: Math.max(5.5, 7.2 - cycle * 0.3),
+      parSec: 36,
+      isBossStage: true,
+      lightingShift: 1.0,
+      spawns: [
+        { kind: 'galleon', x: 920, y: 468, patrolAmpX: 132, patrolAmpY: 14, patrolSpeed: 0.8 * ampScale, phase: 0.4 },
+        { kind: 'corsair', x: 620, y: 510, patrolAmpX: 76, patrolAmpY: 0, patrolSpeed: 1.18 * ampScale, phase: 1.5 },
+        { kind: 'vane', x: 780, y: 294, patrolAmpX: 70, patrolAmpY: 42, patrolSpeed: 1.25 * ampScale, phase: 2.2 },
+        { kind: 'bell', x: 590, y: 238, patrolAmpX: 68, patrolAmpY: 18, patrolSpeed: 1.1, phase: 0.9 },
+      ],
+    };
+  }
+  return {
+    stage: stageNum,
+    name: `TEMPEST WATCH ${stageNum}`,
+    baseWind: windDir * Math.min(190, 144 + cycle * 12),
+    windRange: Math.min(200, 160 + cycle * 10),
+    shiftEverySec: Math.max(5.2, 6.8 - cycle * 0.25),
+    parSec: 32,
+    isBossStage: false,
+    lightingShift: 0.85,
+    spawns: [
+      { kind: 'corsair', x: 660, y: 508, patrolAmpX: 95, patrolAmpY: 0, patrolSpeed: 1.3 * ampScale, phase: 0.3 },
+      { kind: 'skiff', x: 860, y: 496, patrolAmpX: 125, patrolAmpY: 0, patrolSpeed: 1.45 * ampScale, phase: 1.4 },
+      { kind: 'vane', x: 1010, y: 318, patrolAmpX: 76, patrolAmpY: 56, patrolSpeed: 1.35 * ampScale, phase: 2.5 },
+      { kind: 'corsair', x: 1090, y: 512, patrolAmpX: 70, patrolAmpY: 0, patrolSpeed: 1.2 * ampScale, phase: 3.7 },
+      { kind: 'buoy', x: 530, y: 332, patrolAmpX: 52, patrolAmpY: 52, patrolSpeed: 1.4 * ampScale, phase: 0.8 },
+      { kind: 'bell', x: 740, y: 232, patrolAmpX: 86, patrolAmpY: 22, patrolSpeed: 1.2, phase: 1.9 },
+    ],
+  };
+}
+
+/** Grade stage completion speed against stage par time (`speedrun-timer-medal`). */
+export function evaluateSpeedMedal(stageTime: number, parSec: number): { readonly medal: MedalTier; readonly bonus: number } {
+  if (stageTime <= parSec * 0.62) return { medal: 'PLATINUM', bonus: 450 };
+  if (stageTime <= parSec * 0.85) return { medal: 'GOLD', bonus: 300 };
+  if (stageTime <= parSec * 1.15) return { medal: 'SILVER', bonus: 180 };
+  return { medal: 'BRONZE', bonus: 100 };
+}
