@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='4' fill='%2334d399'/%3E%3Cpath d='M5 3l8 5-8 5z' fill='%23060912'/%3E%3C/svg%3E" />
   <title>OpenGames — One-Click, Any-Harness AI 2D &amp; 3D Browser Game Engine</title>
   <meta name="description" content="Plug-and-play MIT open-source 2D WebGL2 &amp; 3D Three.js AI browser game engine for Claude Code, Cursor, Codex, Windsurf, Copilot, and Gemini. Build studio-quality HTML5 games in one prompt." />
   <meta name="keywords" content="AI game engine, browser game engine, HTML5 games, WebGL2, Three.js, TypeScript, Claude Code, Cursor, Codex, Windsurf, Copilot, Gemini, AGENTS.md, OpenGames, AntGames" />
@@ -63,6 +64,7 @@
     }
     button, a.btn { cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
     button:hover, a.btn:hover { border-color: var(--border-hi); background: var(--bg-3); }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     button.active { background: rgba(56, 189, 248, 0.16); border-color: var(--accent); color: #e0f2fe; }
     button.active-warn { background: rgba(251, 191, 36, 0.16); border-color: var(--amber); color: #fef3c7; }
     button.primary, a.btn.primary { background: linear-gradient(135deg, #0284c7, #4f46e5); border-color: #38bdf8; font-weight: 600; }
@@ -101,6 +103,7 @@
     .project-links { display: flex; gap: 8px; padding: 10px; border-top: 1px solid var(--border); }
     .project-links .btn { flex: 1; justify-content: center; }
     .game-item {
+      display: block; text-align: left; white-space: normal;
       padding: 9px 10px; border-radius: 8px; border: 1px solid var(--border);
       background: var(--bg-2); cursor: pointer; transition: border-color 0.14s, transform 0.1s;
     }
@@ -122,7 +125,7 @@
 
     /* Gallery Grid View */
     .gallery-panel { padding: 20px; overflow-y: auto; background: radial-gradient(circle at 50% 0%, #101b33, var(--bg-0) 65%); }
-    .gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 16px; }
+    .gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr)); gap: 16px; }
     .card {
       background: var(--bg-1); border: 1px solid var(--border); border-radius: 12px;
       overflow: hidden; display: flex; flex-direction: column; transition: border-color 0.16s, transform 0.16s;
@@ -148,7 +151,7 @@
       display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
       padding: 8px 12px; background: var(--bg-1); border-bottom: 1px solid var(--border);
     }
-    .tool-group { display: flex; align-items: center; gap: 4px; padding-right: 8px; border-right: 1px solid var(--border); }
+    .tool-group { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding-right: 8px; border-right: 1px solid var(--border); }
     .tool-group:last-child { border-right: none; padding-right: 0; }
     .tool-label { font-size: 10px; font-weight: 600; text-transform: uppercase; color: var(--text-2); margin-right: 2px; }
     .stage-wrap {
@@ -156,11 +159,12 @@
       overflow: hidden; background: radial-gradient(circle at center, #0d1629 0%, #05070e 100%);
     }
     .iframe-shell {
-      position: relative; background: #000; border: 1px solid var(--border-hi);
+      /* fitStageScale handles the only resize. Flex shrink would first squash the game viewport. */
+      flex: none; position: relative; background: #000; outline: 1px solid var(--border-hi);
       box-shadow: 0 18px 50px rgba(0, 0, 0, 0.7); border-radius: 6px; overflow: hidden;
       transform-origin: center center;
     }
-    .iframe-shell.fit { width: 100%; height: 100%; border: none; border-radius: 0; box-shadow: none; }
+    .iframe-shell.fit { width: 100%; height: 100%; outline: none; border-radius: 0; box-shadow: none; }
     iframe#gameFrame { width: 100%; height: 100%; border: 0; display: block; background: #000; }
 
     /* Right Telemetry & ASCII Radar */
@@ -180,10 +184,11 @@
       text-shadow: 0 0 6px rgba(52, 211, 153, 0.35);
     }
     .radar-legend { font-family: var(--mono); font-size: 10px; color: var(--text-2); margin-top: 6px; }
-    .hud-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+    .hud-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
     .kv { background: var(--bg-0); border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; }
     .kv-k { font-size: 10px; color: var(--text-2); text-transform: uppercase; }
-    .kv-v { font-family: var(--mono); font-size: 12px; font-weight: 600; color: var(--text-0); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .kv-wide { grid-column: 1 / -1; }
+    .kv-v { font-family: var(--mono); font-size: 12px; font-weight: 600; color: var(--text-0); overflow-wrap: anywhere; }
     .json-dump {
       font-family: var(--mono); font-size: 11px; line-height: 1.35; color: var(--text-1);
       background: var(--bg-0); border: 1px solid var(--border); border-radius: 6px;
@@ -202,7 +207,51 @@
     .howto-list { margin: 0; padding-left: 16px; color: var(--text-1); font-size: 12px; line-height: 1.45; }
     .ctrl-row { display: flex; justify-content: space-between; font-size: 11px; padding: 3px 0; border-bottom: 1px solid rgba(30, 45, 74, 0.5); }
     .ctrl-row:last-child { border-bottom: none; }
-    .ctrl-k { font-family: var(--mono); color: var(--accent); }
+    .ctrl-k { font-family: var(--mono); color: var(--accent); max-width: 62%; text-align: right; overflow-wrap: anywhere; }
+
+    @media (max-width: 1199px) {
+      html, body { height: auto; overflow: auto; }
+      .app { height: auto; grid-template-rows: auto 1fr; }
+      .topbar { min-height: 48px; flex-wrap: wrap; padding: 10px 12px; }
+      .brand-sub { display: none; }
+      .top-actions { flex-wrap: wrap; }
+      .workspace, .workspace.gallery-only {
+        grid-template-columns: 252px minmax(0, 1fr); grid-template-rows: max(540px, calc(100dvh - 50px)) auto;
+        height: auto;
+      }
+      .inspector { display: grid; grid-column: 1 / -1; grid-template-columns: repeat(auto-fit, minmax(min(315px, 100%), 1fr)); align-items: start; }
+      .inspector .panel { min-width: 0; }
+    }
+    @media (max-width: 840px) {
+      .workspace, .workspace.gallery-only { display: flex; flex-direction: column; }
+      .topbar, .top-actions { gap: 6px; }
+      .topbar { align-items: start; }
+      .top-actions .primary { justify-content: center; }
+      .sidebar { border-right: 0; }
+      .sidebar-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+      .game-list { flex: auto; max-height: 145px; }
+      .game-item { flex: none; }
+      .project-links { padding: 6px 10px; }
+      .toolbar { padding: 8px 10px; }
+      .tool-group { border: none; padding: 0; }
+      .tool-group button { padding: 5px 7px; }
+      .stage-wrap { flex: none; height: clamp(240px, 60vw, 480px); }
+      .stage-wrap.portrait { height: min(85dvh, 210vw); }
+      .gallery-panel { padding: 10px; }
+      .empty-state { margin: 8px; padding: 16px; overflow-wrap: anywhere; }
+    }
+    @media (max-width: 560px) {
+      .topbar { position: relative; gap: 12px; }
+      .brand { min-height: 30px; }
+      .top-actions { display: grid; width: 100%; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .top-actions button { justify-content: center; padding: 7px 2px; white-space: normal; }
+      .top-actions a:first-child { position: absolute; top: 10px; right: 12px; }
+      .top-actions .primary { grid-column: 1 / -1; }
+      .sidebar-head { grid-template-columns: 1fr; }
+      .tool-label { min-width: 52px; }
+      .toolbar, .tool-group { row-gap: 5px; }
+      .game-list { max-height: 90px; }
+    }
   </style>
 </head>
 <body>
@@ -226,7 +275,7 @@
       <!-- Left Sidebar -->
       <aside class="sidebar">
         <div class="sidebar-head">
-          <input id="searchInput" type="text" placeholder="Filter by title, genre, art, setting, tone..." />
+          <input id="searchInput" type="text" aria-label="Filter games" placeholder="Filter by title, genre, art, setting, tone..." />
           <div class="filter-row">
             <button type="button" data-mode="all" class="mode-filter active">All</button>
             <button type="button" data-mode="2d" class="mode-filter">2D</button>
@@ -439,6 +488,7 @@
       }
 
       function fitStageScale() {
+        stageWrap.classList.toggle('portrait', ['720x1280', '390x844'].includes(state.viewport));
         if (state.viewport === 'fit') {
           iframeShell.classList.add('fit');
           iframeShell.style.width = '100%';
@@ -539,20 +589,8 @@
         ].filter(([, v]) => Boolean(v));
         const mPanel = el('matrixPanel');
         const mGrid = el('matrixGrid');
-        mGrid.innerHTML = '';
-        if (matrixEntries.length > 0) {
-          mPanel.style.display = '';
-          for (const [k, v] of matrixEntries) {
-            const item = document.createElement('div');
-            item.className = 'kv';
-            item.innerHTML = `<div class="kv-k"></div><div class="kv-v"></div>`;
-            item.children[0].textContent = k;
-            item.children[1].textContent = String(v);
-            mGrid.appendChild(item);
-          }
-        } else {
-          mPanel.style.display = 'none';
-        }
+        mPanel.style.display = matrixEntries.length ? '' : 'none';
+        renderKvGrid(mGrid, matrixEntries);
 
         // Populate How to Play & Controls (hide panel when both are empty)
         const steps = Array.isArray(game.howToPlay) ? game.howToPlay : [];
@@ -605,24 +643,26 @@
         const list = filteredGames();
         gameList.innerHTML = '';
         for (const g of list) {
-          const div = document.createElement('div');
-          div.className = `game-item${g.slug === state.selectedSlug ? ' selected' : ''}`;
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.className = `game-item${g.slug === state.selectedSlug ? ' selected' : ''}`;
+          button.setAttribute('aria-pressed', String(g.slug === state.selectedSlug));
           const safeMode = safeModeFor(g.mode);
           const safeStage = escHtml(g.stage || 'demo');
-          div.innerHTML = `
-            <div class="game-item-top">
+          button.innerHTML = `
+            <span class="game-item-top">
               <span class="game-item-title"></span>
-              <div class="badges">
+              <span class="badges">
                 <span class="badge m-${safeMode}">${safeMode}</span>
                 <span class="badge st-${safeStage.replace(/[^a-z0-9_-]/gi, '')}">${safeStage}</span>
-              </div>
-            </div>
-            <div class="game-item-sub"></div>
+              </span>
+            </span>
+            <span class="game-item-sub"></span>
           `;
-          div.querySelector('.game-item-title').textContent = g.title;
-          div.querySelector('.game-item-sub').textContent = `${g.genre} · ${g.artStyle || g.preset}${g.distKb ? ` · ${g.distKb} KB` : ''}`;
-          div.addEventListener('click', () => selectGame(g.slug, true));
-          gameList.appendChild(div);
+          button.querySelector('.game-item-title').textContent = g.title;
+          button.querySelector('.game-item-sub').textContent = `${g.genre} · ${g.artStyle || g.preset}${g.distKb ? ` · ${g.distKb} KB` : ''}`;
+          button.addEventListener('click', () => selectGame(g.slug, true));
+          gameList.appendChild(button);
         }
 
         galleryGrid.innerHTML = '';
@@ -674,7 +714,7 @@
         grid.innerHTML = '';
         for (const [k, v] of pairs) {
           const item = document.createElement('div');
-          item.className = 'kv';
+          item.className = String(v).length > 20 ? 'kv kv-wide' : 'kv';
           item.innerHTML = `<div class="kv-k"></div><div class="kv-v"></div>`;
           item.children[0].textContent = k;
           item.children[1].textContent = String(v);
