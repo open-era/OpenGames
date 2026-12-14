@@ -204,4 +204,66 @@ describe('createAudioDirector in Node', () => {
       seq.dispose();
     }
   });
+
+  it('schedules only finite enveloped voices with clean bass/pad/arp registers (no stuck low-bass drone)', () => {
+    const voices: Array<{ type: string; freq: number; start: number; stop: number | null }> = [];
+    const mkParam = (onSet?: (v: number) => void) => ({
+      value: 0,
+      setValueAtTime(v: number) { onSet?.(v); },
+      setTargetAtTime(v: number) { onSet?.(v); },
+      linearRampToValueAtTime() {},
+      exponentialRampToValueAtTime() {},
+      cancelScheduledValues() {},
+    });
+    const mockCtx = {
+      sampleRate: 44100,
+      currentTime: 0,
+      createBiquadFilter: () => ({ type: 'lowpass', frequency: mkParam(), Q: mkParam(), connect() {}, disconnect() {} }),
+      createGain: () => ({ gain: mkParam(), connect() {}, disconnect() {} }),
+      createBuffer: (_ch: number, len: number) => ({ getChannelData: () => new Float32Array(len) }),
+      createBufferSource: () => ({ buffer: null, connect() {}, disconnect() {}, start() {}, onended: null }),
+      createOscillator: () => {
+        const rec = { type: 'sine', freq: 0, start: 0, stop: null as number | null };
+        voices.push(rec);
+        return {
+          get type() { return rec.type; },
+          set type(v: string) { rec.type = v; },
+          frequency: mkParam((v) => { rec.freq = v; }),
+          detune: mkParam(),
+          connect() {},
+          disconnect() {},
+          start(t?: number) { rec.start = t ?? 0; },
+          stop(t?: number) { rec.stop = t ?? 0; },
+          onended: null,
+        };
+      },
+    } as unknown as AudioContext;
+
+    for (const styleId of ['chiptune-8bit', 'dark-ambient', 'industrial-metal-riff'] as const) {
+      voices.length = 0;
+      const recipe = AUDIO_STYLE_RECIPES[styleId];
+      const seq = createMusicSequencer(mockCtx, {} as AudioNode);
+      try {
+        seq.update({
+          mood: recipe.musicMood === 'none' || recipe.musicMood === 'custom' ? 'arcade-drive' : recipe.musicMood,
+          bpm: recipe.bpm || 120,
+          timbre: recipe.timbre,
+          scaleHz: recipe.scaleHz,
+          intensity: 0.6,
+          active: true,
+        });
+        assert.ok(voices.length >= 3, `${styleId}: expected scheduled voices`);
+        for (const v of voices) {
+          assert.ok(v.stop !== null && v.stop > v.start, `${styleId}: oscillator must have finite stop time (no infinite drone)`);
+          const dur = v.stop - v.start;
+          assert.ok(dur <= 2.0, `${styleId}: voice duration ${dur.toFixed(3)}s should stay finite & musical`);
+          if (v.freq > 0) {
+            assert.ok(v.freq >= 70, `${styleId}: voice freq ${v.freq.toFixed(1)}Hz must stay above sub-bass mud`);
+          }
+        }
+      } finally {
+        seq.dispose();
+      }
+    }
+  });
 });

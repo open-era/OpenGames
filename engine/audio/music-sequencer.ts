@@ -119,12 +119,18 @@ export function resolveSequencerNoteHz(
 export function createMusicSequencer(ctx: AudioContext, destination: AudioNode): MusicSequencer {
   const filter = ctx.createBiquadFilter();
   filter.type = 'lowpass';
-  filter.frequency.value = 1600;
-  filter.Q.value = 1.1;
+  filter.frequency.value = 1800;
+  filter.Q.value = 0.85;
+
+  const subTrim = ctx.createBiquadFilter();
+  subTrim.type = 'highpass';
+  subTrim.frequency.value = 60;
+  subTrim.Q.value = 0.707;
 
   const outGain = ctx.createGain();
   outGain.gain.value = 0.0001;
-  filter.connect(outGain);
+  filter.connect(subTrim);
+  subTrim.connect(outGain);
   outGain.connect(destination);
 
   const hatLen = Math.max(64, Math.floor(ctx.sampleRate * 0.05));
@@ -149,54 +155,36 @@ export function createMusicSequencer(ctx: AudioContext, destination: AudioNode):
   let stepIndex = 0;
   let nextNoteTime = 0;
   let timerId: ReturnType<typeof setInterval> | null = null;
-  let pad1: OscillatorNode | null = null;
-  let pad2: OscillatorNode | null = null;
-  let padGain: GainNode | null = null;
 
-  const stopPad = (): void => {
-    const now = ctx.currentTime;
-    if (padGain) {
-      padGain.gain.cancelScheduledValues(now);
-      padGain.gain.setTargetAtTime(0.0001, now, 0.03);
-    }
-    const o1 = pad1;
-    const o2 = pad2;
-    const pg = padGain;
-    pad1 = null;
-    pad2 = null;
-    padGain = null;
-    if (o1 || o2 || pg) {
-      setTimeout(() => {
-        try { o1?.stop(); o2?.stop(); o1?.disconnect(); o2?.disconnect(); pg?.disconnect(); } catch { /* noop */ }
-      }, 140);
-    }
+  const foldIntoRegister = (hz: number, minHz: number, maxHz: number): number => {
+    let f = hz;
+    while (f > 0 && f < minHz) f *= 2;
+    while (f > maxHz) f *= 0.5;
+    return clamp(f, 36, 12000);
   };
 
-  const ensurePad = (cfg: MoodConfig, bar: number, barRootMidi: number): void => {
-    const now = ctx.currentTime;
-    const f1 = resolveSequencerNoteHz(customScaleHz, bar, 0.5, barRootMidi + 12);
-    const f2 = resolveSequencerNoteHz(customScaleHz, bar + 2, 0.5, barRootMidi + 12 + (cfg.chordOffsets[2] ?? 7));
-    if (!pad1 || !pad2 || !padGain) {
-      padGain = ctx.createGain();
-      padGain.gain.setValueAtTime(0.001, now);
-      padGain.gain.setTargetAtTime(0.14, now, 0.06);
-      padGain.connect(filter);
-      pad1 = ctx.createOscillator();
-      pad1.type = cfg.padWave;
-      pad1.frequency.setValueAtTime(f1, now);
-      pad1.detune.value = -5;
-      pad1.connect(padGain);
-      pad1.start(now);
-      pad2 = ctx.createOscillator();
-      pad2.type = 'triangle';
-      pad2.frequency.setValueAtTime(f2, now);
-      pad2.detune.value = 5;
-      pad2.connect(padGain);
-      pad2.start(now);
-    } else {
-      pad1.type = cfg.padWave;
-      pad1.frequency.setTargetAtTime(f1, now, 0.04);
-      pad2.frequency.setTargetAtTime(f2, now, 0.04);
+  const schedulePadChord = (cfg: MoodConfig, bar: number, barRootMidi: number, t: number, barDur: number): void => {
+    const raw1 = resolveSequencerNoteHz(customScaleHz, bar, 1, barRootMidi + 12);
+    const raw2 = resolveSequencerNoteHz(customScaleHz, bar + 2, 1, barRootMidi + 12 + (cfg.chordOffsets[2] ?? 7));
+    const freqs = [foldIntoRegister(raw1, 210, 440), foldIntoRegister(raw2, 260, 560)];
+    const padDur = clamp(barDur * 0.68, 0.35, 1.8);
+    const atk = Math.min(0.14, padDur * 0.28);
+    const padWave: OscillatorType = cfg.padWave === 'sawtooth' || cfg.padWave === 'square' ? 'triangle' : cfg.padWave;
+    const peak = 0.042 + intensity * 0.018;
+    for (let i = 0; i < freqs.length; i++) {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = i === 0 ? padWave : 'sine';
+      osc.frequency.setValueAtTime(freqs[i]!, t);
+      osc.detune.value = i === 0 ? -4 : 4;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(peak, t + atk);
+      g.gain.exponentialRampToValueAtTime(0.0006, t + padDur);
+      osc.connect(g);
+      g.connect(filter);
+      osc.onended = () => { osc.disconnect(); g.disconnect(); };
+      osc.start(t);
+      osc.stop(t + padDur + 0.02);
     }
   };
 
@@ -258,21 +246,25 @@ export function createMusicSequencer(ctx: AudioContext, destination: AudioNode):
     const arpDecay = tv?.arpDecay ?? 0.78;
     const kickScale = tv?.kickGainScale ?? 1.0;
     const hatScale = tv?.hatGainScale ?? 1.0;
-    if (sub === 0) ensurePad(tv ? { ...cfg, padWave: tv.padWave } : cfg, bar, root);
+    if (sub === 0) {
+      schedulePadChord(tv ? { ...cfg, padWave: tv.padWave } : cfg, bar, root, t, stepDuration * 16);
+    }
 
     if ((cfg.bassMask & bit) !== 0 || (intensity > 0.6 && sub % 2 === 1 && sub > 11)) {
       const oct = sub % 4 === 2 && intensity > 0.4 ? 12 : 0;
-      const bassHz = resolveSequencerNoteHz(customScaleHz, bar, oct > 0 ? 0.5 : 0.25, root + oct);
-      scheduleTone(bassWave, bassHz, t, stepDuration * 0.9, 0.23);
+      const rawBass = resolveSequencerNoteHz(customScaleHz, bar, oct > 0 ? 1 : 0.5, root + oct);
+      const bassHz = foldIntoRegister(rawBass, oct > 0 ? 130 : 73, oct > 0 ? 260 : 155);
+      scheduleTone(bassWave, bassHz, t, Math.min(stepDuration * 0.56, 0.19), 0.145);
     }
     if (sub % 4 === 0 || (intensity > 0.25 && sub % 2 === 0) || (intensity > 0.65 && sub % 2 === 1)) {
       const deg = cfg.chordOffsets[(sub + bar) % 4] ?? 0;
       const highShift = intensity > 0.7 && sub % 4 === 3 ? 12 : 0;
-      const arpHz = resolveSequencerNoteHz(customScaleHz, sub + bar, highShift > 0 ? 2 : 1, root + 24 + deg + highShift);
-      scheduleTone(arpWave, arpHz, t, stepDuration * arpDecay, 0.13 + intensity * 0.05);
+      const rawArp = resolveSequencerNoteHz(customScaleHz, sub + bar, highShift > 0 ? 2 : 1, root + 24 + deg + highShift);
+      const arpHz = foldIntoRegister(rawArp, 320, highShift > 0 ? 1320 : 880);
+      scheduleTone(arpWave, arpHz, t, Math.min(stepDuration * arpDecay, 0.28), 0.15 + intensity * 0.06);
     }
-    if ((cfg.kickMask & bit) !== 0) scheduleKick(t, (0.24 + intensity * 0.06) * kickScale);
-    if ((cfg.hatMask & bit) !== 0 || (intensity > 0.55 && sub % 2 === 1)) scheduleHat(t, (0.05 + intensity * 0.04) * hatScale);
+    if ((cfg.kickMask & bit) !== 0) scheduleKick(t, (0.20 + intensity * 0.05) * kickScale);
+    if ((cfg.hatMask & bit) !== 0 || (intensity > 0.55 && sub % 2 === 1)) scheduleHat(t, (0.055 + intensity * 0.04) * hatScale);
   };
 
   const tickLookahead = (): void => {
@@ -296,7 +288,6 @@ export function createMusicSequencer(ctx: AudioContext, destination: AudioNode):
     const now = ctx.currentTime;
     outGain.gain.cancelScheduledValues(now);
     outGain.gain.setTargetAtTime(0.0001, now, 0.04);
-    stopPad();
   };
 
   return {
@@ -334,9 +325,7 @@ export function createMusicSequencer(ctx: AudioContext, destination: AudioNode):
         return;
       }
       outGain.gain.cancelScheduledValues(now);
-      outGain.gain.setTargetAtTime(1.2, now, 0.05);
-      const curBar = Math.floor(stepIndex / 16) % 4;
-      ensurePad(tv ? { ...cfg, padWave: tv.padWave } : cfg, curBar, cfg.rootsMidi[curBar] ?? 45);
+      outGain.gain.setTargetAtTime(1.0, now, 0.05);
       if (!active) {
         active = true;
         nextNoteTime = now;
@@ -348,6 +337,7 @@ export function createMusicSequencer(ctx: AudioContext, destination: AudioNode):
     dispose(): void {
       stop();
       filter.disconnect();
+      subTrim.disconnect();
       outGain.disconnect();
     },
   };
