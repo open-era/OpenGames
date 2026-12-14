@@ -1,15 +1,18 @@
 import {
   bakeProceduralPbrMaterial,
   createHitFlashBinder,
+  disposeObject3D,
   THREE,
+  type GlbInstanceGroup,
   type HitFlashBinding,
 } from '@engine/3d';
 
 export interface InterceptorCraftRig {
   readonly group: THREE.Group;
   readonly flash: HitFlashBinding;
-  readonly portNozzle: THREE.Object3D;
-  readonly starboardNozzle: THREE.Object3D;
+  readonly portNozzle: THREE.Vector3;
+  readonly starboardNozzle: THREE.Vector3;
+  setModel(model: GlbInstanceGroup): void;
   setBurnerGain(gain: number): void;
 }
 
@@ -112,13 +115,20 @@ export function createInterceptorCraft3D(): InterceptorCraftRig {
   const portCore = addMesh(group, burnerGeo, burnerMat, [-0.36, 0.03, 1.64], [Math.PI / 2, 0, 0], undefined, false);
   const starboardCore = addMesh(group, burnerGeo, burnerMat, [0.36, 0.03, 1.64], [Math.PI / 2, 0, 0], undefined, false);
 
-  const flash = createHitFlashBinder(group);
+  let flash = createHitFlashBinder(group);
   return {
     group,
-    flash,
-    portNozzle: portCore,
-    starboardNozzle: starboardCore,
+    get flash() { return flash; },
+    // Keep the attachment points in craft space when the GLB replaces the procedural meshes.
+    portNozzle: portCore.position.clone(),
+    starboardNozzle: starboardCore.position.clone(),
+    setModel(model) {
+      for (const part of [...group.children]) disposeObject3D(part);
+      group.add(model);
+      flash = model;
+    },
     setBurnerGain(gain: number): void {
+      if (!portCore.parent) return;
       const s = Math.max(0.7, Math.min(2.1, gain));
       portCore.scale.set(1, s, 1);
       starboardCore.scale.set(1, s, 1);

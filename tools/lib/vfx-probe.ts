@@ -2,8 +2,10 @@
 import type { RenderFrameContext } from '@engine';
 import { createJuice } from '../../engine/core/juice.ts';
 import { createStage2D, createStageCanvas2D } from '@engine/2d';
-import { createStage3D } from '@engine/3d';
-import { EFFECTS } from '@engine/vfx';
+import { createStage3D, GlbInstanceGroup, type Stage3D } from '@engine/3d';
+import { EFFECTS, glsl } from '@engine/vfx';
+import { renderStarter3D, type StarterRenderer3D } from '../../templates/starter-3d/src/render/view.ts';
+import { createInterceptorCraft3D } from '../../templates/starter-3d/src/render/actors.ts';
 
 function changedPixels(a: Uint8Array, b: Uint8Array): number {
   if (a.length !== b.length) throw new Error('Unexpected resize');
@@ -12,6 +14,32 @@ function changedPixels(a: Uint8Array, b: Uint8Array): number {
     if (Math.abs(a[i]! - b[i]!) + Math.abs(a[i + 1]! - b[i + 1]!) + Math.abs(a[i + 2]! - b[i + 2]!) > 24) count++;
   }
   return count;
+}
+
+// Loading a custom model removes the original nozzle meshes while the craft is moving.
+function probeStarterTrails(stage: Stage3D, frame: RenderFrameContext): void {
+  const craft = createInterceptorCraft3D();
+  stage.scene.add(craft.group);
+  const renderer: StarterRenderer3D = {
+    stage, craft, trailHex: 0x38bdf8, trailScale: 1, orbMeshes: new Map(), hazardMeshes: new Map(),
+  };
+  for (let i = 0; i <= 4; i++) {
+    if (i === 1) craft.setModel(new GlbInstanceGroup([]));
+    renderStarter3D({
+      px: 4 + i / 2, pz: 4 + i / 4, vx: 0, vz: 0, yaw: 0, hp: 3, maxHp: 3, score: 0, wave: 1,
+      boostCooldown: 0, invuln: 0, galleryScene: null, orbs: [], hazards: [],
+    }, { ...frame, time: frame.time + i / 20 }, renderer, []);
+  }
+  const { vertCount, verts } = stage.vfx.player.frame();
+  const x = [], z = [];
+  for (let i = 0; i < vertCount * glsl.RIBBON_FLOATS; i += glsl.RIBBON_FLOATS) {
+    x.push(verts[i]!);
+    z.push(verts[i + 2]!);
+  }
+  if (stage.vfx.active !== 2 || !vertCount || Math.min(...x) < 3 || Math.min(...x) > 4 ||
+      Math.max(...x) < 6 || Math.min(...z) < 5 || Math.max(...z) < 6) {
+    throw new Error('OpenVFX trails lost the craft position or its movement history');
+  }
 }
 
 export function run(mode: '2d' | 'canvas2d' | '3d') {
@@ -28,12 +56,13 @@ export function run(mode: '2d' | 'canvas2d' | '3d') {
   const gl = 'gl' in stage ? stage.gl : 'renderer' in stage ? stage.renderer.getContext() : null;
   const center = mode === '3d' ? { x: 0, y: 0, z: 0 } : { x: width / 2, y: height / 2 };
   const juice = createJuice();
+  const makeFrame = (time: number, options: Partial<RenderFrameContext>): RenderFrameContext => ({
+    canvas, overlayCanvas: overlay, width, height, dpr: 1, alpha: 1, time, realTime: time,
+    mode: 'playing', preset: 'neon-cyber', quality: 'low', reducedMotion: false, hudVisible: false,
+    juice, runId: 1, lang: 'en', t: key => key, ...options,
+  });
   const draw = (time: number, options: Partial<RenderFrameContext> = {}, play?: () => void) => {
-    const frame: RenderFrameContext = {
-      canvas, overlayCanvas: overlay, width, height, dpr: 1, alpha: 1, time, realTime: time,
-      mode: 'playing', preset: 'neon-cyber', quality: 'low', reducedMotion: false, hudVisible: false,
-      juice, runId: 1, lang: 'en', t: key => key, ...options,
-    };
+    const frame = makeFrame(time, options);
     stage.beginFrame(frame);
     play?.();
     stage.endFrame(frame);
@@ -66,6 +95,7 @@ export function run(mode: '2d' | 'canvas2d' | '3d') {
   if ('scene' in stage && !stage.scene.getObjectByName('OpenVFX')) throw new Error('Missing OpenVFX group');
   draw(1.2, { ...resized, reducedMotion: true });
   if (stage.vfx.stats?.rebuilds !== 1 || stage.vfx.active) throw new Error('Reduced motion failed');
+  if ('scene' in stage) probeStarterTrails(stage, makeFrame(2, { runId: 3 }));
   stage.dispose();
   if ('scene' in stage && stage.scene.getObjectByName('OpenVFX')) throw new Error('Leaked OpenVFX group');
   return { mode, changed, frozen, residue, effects: EFFECTS.length };

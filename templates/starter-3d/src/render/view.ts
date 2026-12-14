@@ -41,8 +41,8 @@ const contrail = defineEffect({
   },
 });
 
-function moveTrail(r: StarterRenderer3D, nozzle: THREE.Object3D, trail?: Handle): Handle {
-  const { x, y, z } = nozzle.getWorldPosition(nozzleWorld);
+function moveTrail(r: StarterRenderer3D, nozzle: THREE.Vector3, trail?: Handle): Handle {
+  const { x, y, z } = nozzleWorld.copy(nozzle).applyMatrix4(r.craft.group.matrixWorld);
   if (!trail?.alive) {
     return r.stage.vfx.play(contrail, { x, y, z, colors: { primary: r.trailHex, core: 0xe0f2fe }, scale: r.trailScale });
   }
@@ -65,11 +65,7 @@ export function setupStarterRenderer3D(
   // Progressive .glb / .glb.gz upgrade hook when an embedded craft asset is bundled
   if (hasEmbeddedAsset('models/craft.glb')) {
     void loadNormalizedGlb('models/craft.glb', { targetSize: 3.6, pivot: 'center' })
-      .then((asset) => {
-        const glbGroup = asset.instantiate();
-        craft.group.clear();
-        craft.group.add(glbGroup);
-      })
+      .then((asset) => craft.setModel(asset.instantiate()))
       .catch(() => {
         /* fallback to articulated procedural craft */
       });
