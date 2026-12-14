@@ -30,10 +30,42 @@ export interface BeamOpts2D {
   readonly glow?: number; readonly alpha?: number; readonly core?: number; readonly mat?: Material2D;
 }
 
+/**
+ * What a `drawCustom` callback receives. It runs inside `endFrame`, at its place in the draw order and before
+ * bloom and tone mapping, with the scene target bound, the viewport set and premultiplied blending
+ * (ONE, ONE_MINUS_SRC_ALPHA) on. Depth, stencil, scissor and culling are off. The stage restores those
+ * settings, its viewport, colour mask, active texture unit and framebuffer. Restore any additional changes
+ * in the callback and leave the stage's GL objects intact. The matrix and texture are borrowed for this call.
+ */
+export interface CustomDraw2D {
+  readonly gl: WebGL2RenderingContext;
+  /** Column-major 4x4 matrix from world units to clip space: camera, zoom and shake included, z ignored. */
+  readonly viewProj: Float32Array;
+  /** Scene target size in device pixels. */
+  readonly width: number;
+  readonly height: number;
+  /** Device pixels per CSS pixel. */
+  readonly dpr: number;
+  /** CSS pixels per world unit (camera fit times zoom). */
+  readonly scale: number;
+  /** True when the scene target is RGBA16F, so values above 1 reach bloom and tone mapping. */
+  readonly hdr: boolean;
+  /** A copy of everything drawn before this command, for refraction and warps; null unless asked for. */
+  readonly scene: WebGLTexture | null;
+}
+export type CustomDrawFn2D = (draw: CustomDraw2D) => void;
+export interface CustomDrawOpts2D {
+  /** Copy the scene drawn so far into a texture for this command (one blit). Default false. */
+  readonly scene?: boolean;
+}
+
 const STRIDE = 16;
 const MAT_ID: Readonly<Record<Material2D, number>> = { lit: 0, gouache: 1, gloss: 2, shadow: 3, emissive: 4, flat: 5 };
 
-interface DrawCmd2D { kind: 'sdf' | 'sprite'; start: number; count: number; tex: Texture2DHandle | null; }
+type DrawCmd2D =
+  | { kind: 'sdf'; start: number; count: number }
+  | { kind: 'sprite'; start: number; count: number; tex: Texture2DHandle }
+  | { kind: 'custom'; fn: CustomDrawFn2D; scene: boolean };
 
 export class Stage2D {
   readonly gl: WebGL2RenderingContext;
@@ -76,6 +108,8 @@ export class Stage2D {
   private instCap = 4096;
   private instData = new Float32Array(4096 * STRIDE);
   private instCount = 0;
+  private readonly customViewProj = new Float32Array(16);
+  private sceneCopy: FboTarget2D | null = null;
 
   constructor(gl: WebGL2RenderingContext, canvas: HTMLCanvasElement, overlayCanvas: HTMLCanvasElement, meta?: Partial<GameMeta>) {
     this.gl = gl; this.canvas = canvas; this.overlayCanvas = overlayCanvas;
@@ -242,7 +276,7 @@ export class Stage2D {
 
     const tail = this.drawCmds[this.drawCmds.length - 1];
     if (tail && tail.kind === 'sdf') tail.count += 1;
-    else this.drawCmds.push({ kind: 'sdf', start: idx, count: 1, tex: null });
+    else this.drawCmds.push({ kind: 'sdf', start: idx, count: 1 });
   }
 
   private scaleOf(id?: string): { sx: number; sy: number } {
@@ -279,7 +313,7 @@ export class Stage2D {
     so.anchor = 'center'; so.tint = tint; so.glow = glow;
     const idx = this.sprites.pushInstance(tex, cx, cy, sw, sh, so);
     const tail = this.drawCmds[this.drawCmds.length - 1];
-    if (tail && tail.kind === 'sprite' && tail.tex && tail.tex.tex === tex.tex) tail.count += 1;
+    if (tail?.kind === 'sprite' && tail.tex.tex === tex.tex) tail.count += 1;
     else this.drawCmds.push({ kind: 'sprite', start: idx, count: 1, tex });
   }
 
@@ -315,6 +349,56 @@ export class Stage2D {
   drawBeam(x1: number, y1: number, x2: number, y2: number, thickness: number, colorHex: number, opts?: BeamOpts2D): void {
     const dx = x2 - x1, dy = y2 - y1;
     this.push((x1 + x2) * 0.5, (y1 + y2) * 0.5, Math.atan2(dy, dx), 3, Math.hypot(dx, dy) * 0.5, Math.max(0.5, thickness * 0.5), opts?.core ?? 0.75, colorHex, { mat: opts?.mat ?? 'emissive', glow: opts?.glow ?? 0.9, alpha: opts?.alpha ?? 1 });
+  }
+
+  /**
+   * Queue an outside renderer (for example OpenVFX effects) at this point of the draw order. `fn` runs in
+   * `endFrame` with the scene target bound, before bloom and tone mapping; see `CustomDraw2D` for the contract.
+   */
+  drawCustom(fn: CustomDrawFn2D, opts?: CustomDrawOpts2D): void {
+    this.drawCmds.push({ kind: 'custom', fn, scene: opts?.scene === true });
+  }
+
+  private runCustom(fn: CustomDrawFn2D, wantScene: boolean, camX: number, camY: number, sc: number): void {
+    const gl = this.gl, g = this.gpu, m = this.customViewProj;
+    // The same mapping as the SDF and sprite vertex shaders: world -> camera -> scale -> shake angle -> clip, y down.
+    const c = Math.cos(this.shkA), s = Math.sin(this.shkA), kx = (2 * sc) / this.cssW, ky = (2 * sc) / this.cssH;
+    m.fill(0);
+    m[0] = c * kx; m[1] = -s * ky; m[4] = -s * kx; m[5] = -c * ky; m[15] = 1;
+    m[12] = -(m[0] * camX + m[4] * camY); m[13] = -(m[1] * camX + m[5] * camY);
+    let scene: WebGLTexture | null = null;
+    if (wantScene) {
+      const src = g.sceneRt;
+      if (!this.sceneCopy || this.sceneCopy.w !== src.w || this.sceneCopy.h !== src.h) {
+        if (this.sceneCopy) { gl.deleteFramebuffer(this.sceneCopy.fbo); gl.deleteTexture(this.sceneCopy.tex); }
+        this.sceneCopy = allocFbo2D(gl, src.w, src.h, this.isHdr);
+      }
+      if (this.sceneCopy) {
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, src.fbo);
+        gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.sceneCopy.fbo);
+        gl.blitFramebuffer(0, 0, src.w, src.h, 0, 0, src.w, src.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+        scene = this.sceneCopy.tex;
+      }
+      // Allocation may have unbound the target, even when it failed.
+      gl.bindFramebuffer(gl.FRAMEBUFFER, src.fbo);
+    }
+    const dpr = this.cssW > 0 ? g.sceneRt.w / this.cssW : 1;
+    try {
+      fn({ gl, viewProj: m, width: g.sceneRt.w, height: g.sceneRt.h, dpr, scale: sc, hdr: this.isHdr, scene });
+    } finally {
+      this.restoreDrawState();
+    }
+  }
+
+  /** Reset (not query) the state the draw loop relies on, so a custom command cannot disturb later draws. */
+  private restoreDrawState(): void {
+    const gl = this.gl;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.gpu.sceneRt.fbo);
+    gl.viewport(0, 0, this.gpu.sceneRt.w, this.gpu.sceneRt.h);
+    gl.disable(gl.DEPTH_TEST); gl.disable(gl.STENCIL_TEST); gl.disable(gl.SCISSOR_TEST); gl.disable(gl.CULL_FACE);
+    gl.colorMask(true, true, true, true);
+    gl.enable(gl.BLEND); gl.blendEquation(gl.FUNC_ADD); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.activeTexture(gl.TEXTURE0); gl.bindVertexArray(null);
   }
 
   getVisualMetrics(): Partial<VisualMetrics> {
@@ -385,7 +469,9 @@ export class Stage2D {
             gl.vertexAttribPointer(loc, 4, gl.FLOAT, false, strideBytes, byteOffset + (loc - 1) * 16);
           }
           gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, cmd.count);
-        } else if (cmd.tex) {
+        } else if (cmd.kind === 'custom') {
+          this.runCustom(cmd.fn, cmd.scene, camX, camY, sc);
+        } else {
           this.sprites.drawRange(cmd.tex, cmd.start, cmd.count, camX, camY, this.cssW, this.cssH, sc, this.shkA, this.isHdr);
         }
       }
@@ -444,7 +530,7 @@ export class Stage2D {
     for (const tex of this.textures.values()) gl.deleteTexture(tex.tex);
     this.textures.clear();
     this.sprites.dispose();
-    for (const rt of [g.sceneRt, g.bloomARt, g.bloomBRt]) { gl.deleteFramebuffer(rt.fbo); gl.deleteTexture(rt.tex); }
+    for (const rt of [g.sceneRt, g.bloomARt, g.bloomBRt, this.sceneCopy]) { if (rt) { gl.deleteFramebuffer(rt.fbo); gl.deleteTexture(rt.tex); } }
     gl.deleteBuffer(g.quadBuf); gl.deleteBuffer(g.instBuf);
     gl.deleteVertexArray(g.quadVao); gl.deleteVertexArray(g.sdfVao);
     for (const p of [g.pBack, g.pSdf, g.pExt, g.pBlur, g.pComp]) gl.deleteProgram(p.program);
