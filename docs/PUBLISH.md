@@ -16,6 +16,19 @@
 - **`quality` & `target`**: `quality` in `["prototype", "polished", "flagship"]`; `target` in `["demo", "production"]`.
 - **`stage` & `dev.tour`**: For `target: "production"`, advance `stage` to `"release"` and configure **`>= 3` stops** in `dev.tour`.
 
+### Ant Games
+
+[Ant Games](https://antgames.ai/) lists games by their public HTTPS play links. After exporting and hosting your game, use the read-only listing command to check availability and prepare a local draft.
+
+```sh
+node tools/antgames.mjs --json
+node tools/antgames.mjs drifting-voyager --genre Arcade --url https://example.org/play/ --json
+```
+
+Replace the example URL with the game page. The first command reads the [public API](https://antgames.ai/api/v1/) for the submission status, queue, genres and supported inputs. The second checks `game.json` against those requirements, formats control rows and reports any issues. The only network request is a GET for the public rules. Your URL, game and draft stay local.
+
+Review the [submission guide](https://antgames.ai/submit.md) and complete the contact details and terms yourself on the [submission page](https://antgames.ai/submit/). Exporting a portal ZIP and preparing a draft are separate from submitting a listing.
+
 ### Lifecycle Hooks (`GameLifecycleHooks`)
 
 ```ts

@@ -2,9 +2,15 @@
 
 ## Reusable game assets
 
-For original art and audio, consult [OpenAssets](https://github.com/daphne-capital/OpenAssets), its [index](https://openassets.antgames.ai/index.json) and [agent guide](https://openassets.antgames.ai/llms.txt). For offline search, clone it beside OpenGames once with `git clone https://github.com/daphne-capital/OpenAssets.git ../OpenAssets`. From OpenGames, run `node tools/assets.mjs search <words> --genre <genre> --type <type> --json`, inspect dimensions or model extensions, then fetch only suitable files with `node tools/assets.mjs fetch <id> --out games/<slug>/assets`. Check the [CC0 1.0 asset dedication](https://github.com/daphne-capital/OpenAssets/blob/main/LICENSE.txt) before packaging.
+For original art and audio, consult [OpenAssets](https://github.com/open-era/OpenAssets), its [index](https://openassets.antgames.ai/index.json) and [agent guide](https://openassets.antgames.ai/llms.txt). For offline search, clone it beside OpenGames once with `git clone https://github.com/open-era/OpenAssets.git ../OpenAssets`. From OpenGames, run `node tools/assets.mjs search <words> --genre <genre> --type <type> --json`, inspect dimensions or model extensions, then fetch only suitable files with `node tools/assets.mjs fetch <id> --out games/<slug>/assets`. Check the [CC0 1.0 asset dedication](https://github.com/open-era/OpenAssets/blob/main/LICENSE.txt) before packaging.
 
-OpenGames is a zero-server 2D & 3D TypeScript browser game engine (`@engine`, `@engine/2d`, `@engine/3d`) and studio toolchain. Games live in `games/<slug>/` and verify locally via `node tools/*.mjs`. Canonical prompt format:
+The assets command can also read the hosted catalog directly. Use `--online` to override a local checkout. For [Ant Games](https://antgames.ai/), `node tools/antgames.mjs <slug> --json` checks current listing rules and prints a local draft.
+
+## OpenVFX effects
+
+Use the [bundled OpenVFX runtime](docs/OPENVFX.md) on all three stages. After `stage.beginFrame(frame)`, route simulation events to `stage.vfx.cue('pickup.coin', { x, y })` or `stage.vfx.play(id, options)`. The stage owns updates, drawing and disposal. Use `sound: false` when the cartridge already handles those sounds. Run `node tools/vfx.mjs list` and `node tools/vfx.mjs verify` offline or search the [live registry](https://openvfx.ai/) with `node tools/vfx.mjs search <words>`.
+
+OpenGames is a zero-server 2D & 3D TypeScript browser game engine (`@engine`, `@engine/2d`, `@engine/3d`, `@engine/vfx`) and studio toolchain. Games live in `games/<slug>/` and verify locally via `node tools/*.mjs`. Canonical prompt format:
 `create <game> with <style> — <gameplay> — to <prototype|polished|flagship> quality, to <demo|production>`
 
 ## 1. Link Bootstrap, 5-Slot Prompt Parser & Kickoff
@@ -55,8 +61,8 @@ OpenGames is a zero-server 2D & 3D TypeScript browser game engine (`@engine`, `@
   - `flagship`: Studio Blender 3D PBR `.glb.gz` (`loadNormalizedGlb`) / pre-rendered multi-angle 2D lit sprite sheets + custom PBR shaders & audio (`blender.mjs`, `art.mjs`, `asset-norm.mjs` + `<script type="application/octet-stream">` progressive streaming), 60 FPS `QualityGovernor`, `tour.mjs`, 20-stage `review.mjs`, blind `opengames-critic` `APPROVE`.
   - `demo` *(Stage 1 / Gate 1)*: Complete 3–10 minute playable slice (`games/<slug>/dist/index.html`).
   - `production` *(Stages 1→4 / Gate 2)*: Prove Stage 1 Demo FIRST, then **continue automatically without stopping** through Stage 2 (`ContentRegistry` multi-world/boss campaigns + `branch.mjs`), Stage 3 (`sim.mjs --sweep 100` + versioned `SaveStore` + `i18n`), and Stage 4 (`tour.mjs` + `review.mjs` + blind `opengames-critic` + `pack.mjs`).
-- **Pure Deterministic `src/sim/` & `src/content/`**: NO `Math.random()`, NO `Date.now()`/`performance.now()`, NO `window`/`document`/`localStorage`, and NO value imports from `@engine/2d`, `@engine/3d`, render, UI, or audio. Use `ctx.rng` and `normalizeSafe2D`/`normalizeSafe3D`.
-- **Engine-Owned Runtime**: Import only `@engine` (`findPathGrid`/`findPathHex`, `createDeck`, `createFsm`, `createTurnQueue`, `createSaveStore`, `createRegistry`, `steering`/`status-effects`/`worldgen`/`director`) and `@engine/2d` (`Stage2D`, `StageCanvas2D`, `bakeProceduralSurface`) or `@engine/3d` (`Stage3D`). Boot exclusively via `startGame(cartridge)` (never write raw `requestAnimationFrame` or custom `window.__GAME__`). Always implement `inspect`, `botInput`, `gallery`, `mountHud`, and `visualMetrics` (plus optional `mountScreen` for custom Title/Results/Pause UI).
+- **Pure Deterministic `src/sim/` & `src/content/`**: NO `Math.random()`, NO `Date.now()`/`performance.now()`, NO `window`/`document`/`localStorage`, and NO value imports from `@engine/2d`, `@engine/3d`, `@engine/vfx`, render, UI, or audio. Use `ctx.rng` and `normalizeSafe2D`/`normalizeSafe3D`.
+- **Engine-Owned Runtime**: Import only `@engine` (`findPathGrid`/`findPathHex`, `createDeck`, `createFsm`, `createTurnQueue`, `createSaveStore`, `createRegistry`, `steering`/`status-effects`/`worldgen`/`director`), `@engine/vfx` (`defineEffect`, themes and handles) and `@engine/2d` (`Stage2D`, `StageCanvas2D`, `bakeProceduralSurface`) or `@engine/3d` (`Stage3D`). Boot exclusively via `startGame(cartridge)` (never write raw `requestAnimationFrame` or custom `window.__GAME__`). Always implement `inspect`, `botInput`, `gallery`, `mountHud`, and `visualMetrics` (plus optional `mountScreen` for custom Title/Results/Pause UI).
 
 ## 4. Verification Pipeline, Export & Skills Map
 

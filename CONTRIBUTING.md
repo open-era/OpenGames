@@ -12,11 +12,13 @@ Thanks for helping. OpenGames is MIT licensed, and every contribution is release
 ## Before you open a pull request
 
 1. `npm install`
-2. Run the checks for what you touched: `node tools/test-all.mjs`, and for a game `node tools/audit.mjs <slug> --json`.
+2. Run `npm test` and, for a game, `node tools/audit.mjs <slug> --json`. For rendering changes, run `npm run test:e2e` in Chromium.
 3. Keep each pull request to one change, with a short title that says what it does.
 4. Strict TypeScript: no `any`, no `@ts-ignore`.
 
-## Assets
+## Effects and assets
 
-Art, models, music and sounds belong in [OpenAssets](https://github.com/daphne-capital/OpenAssets) (CC0 1.0), not in this repository.
+The [OpenVFX runtime](docs/OPENVFX.md) is pinned in `engine/vfx/`. Keep its source bytes intact and verify updates with `npm run vfx:verify`. Put game-specific effects in `games/<slug>/src/render/`. Commit game source, metadata and tests. Builds and screenshots are generated locally.
+
+Contribute reusable art, models, music and sounds to [OpenAssets](https://github.com/open-era/OpenAssets) (CC0 1.0). See the [search and download guide](assets/README.md).
 Only add assets you made yourself or that are CC0.

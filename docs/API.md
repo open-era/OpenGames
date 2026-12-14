@@ -11,7 +11,8 @@ This document is the authoritative TypeScript and CLI contract reference for Ope
 | Import Path | Target | Purpose |
 | :--- | :--- | :--- |
 | `@engine` | `./engine/index.ts` | Lean game runtime: `defineGame`, `startGame`, `getArtStyleRecipe`/`getAudioStyleRecipe`/`getHudStyleRecipe`/`getToneRecipe`/`getRuntimeLightingMood`/`getRuntimeMetaDefaults`/`getRuntimePacing`/`getRuntimeControlScheme`/`getRuntimeColorPaletteMood`/`getRuntimeFailStateStyle`/`getRuntimeProgressionCurve`/`getRuntimeWorldScale`/`getRuntimeSoundMix`/`getRuntimeUiDensity`, `resolveTelegraphSec`, `applyHudStyleTokens`/`applyColorPaletteMoodTokens`/`applyUiDensityTokens`, `normalizeSafe2D/3D`, `findPathGrid`/`findPathHex`/`bfsReachable`, `createDeck`/`draftWeightedUnique`, `createFsm`/`springStep`, `createTweenManager`, `createDialogueRunner`, `createTurnQueue`, `createRegistry`, `createSaveStore`/`createMetaSaveStore`, plus pure simulation primitives & shared types (§2–§5) |
-| `@engine/2d` | `./engine/2d.ts` | `createStage2D` / `Stage2D`, `createStageCanvas2D` / `StageCanvas2D`, `getPalette2DForArtStyle`, `applyColorPaletteMood2D`, `bakeTerrainTexture2D` (30 terrains), `bakeProceduralSurface` (25 surfaces), `drawNineSlice`/`rasterizeSvgSprite`, `createSpriteAnimator2D`, `createCanvas2DFx`, `canvas2d-kit` (`drawRoundedRect`, `drawBeveledCard`, `drawBadge`, `drawSegmentedBar`, `drawSpeechBubble`), `drawMinimap2D`/`drawRadarSweep2D`, `CameraRig2D`, `ParticleSystem2D`, `resolveCircleCircleBounce2D`/`resolveCircleAABBBounce2D`/`computeSeparation2D` (§6) |
+| `@engine/2d` | `./engine/2d.ts` | `createStage2D` / `Stage2D`, `createStageCanvas2D` / `StageCanvas2D`, `getPalette2DForArtStyle`, `applyColorPaletteMood2D`, `bakeTerrainTexture2D` (30 terrains), `bakeProceduralSurface` (25 surfaces), `drawNineSlice`/`rasterizeSvgSprite`, `createSpriteAnimator2D`, `canvas2d-kit` (`drawRoundedRect`, `drawBeveledCard`, `drawBadge`, `drawSegmentedBar`, `drawSpeechBubble`), `drawMinimap2D`/`drawRadarSweep2D`, `CameraRig2D`, `resolveCircleCircleBounce2D`/`resolveCircleAABBBounce2D`/`computeSeparation2D` (§6) |
+| `@engine/vfx` | `./engine/vfx.ts` | [OpenVFX](OPENVFX.md) definitions, handles, events, `EFFECTS`, `BINDINGS`, `defineEffect`, `StageVfx`, `neon`, `pixel` and `toon` |
 | `@engine/3d` | `./engine/3d.ts` | `createStage3D` / `Stage3D` Three.js HDR stage, `applyArtStyle3D`, `loadNormalizedGlb`, `bakeProceduralPbrMaterial` (28 PBR materials), tight post-bloom, `TacticalOverlay3D`, `QualityGovernor`, asset loaders, `THREE` (§6; `kit3d-ext.ts` under `@engine/render3d/kit3d-ext.ts`) |
 | `@engine/matrix` | `./engine/matrix.ts` | Design-time & CLI 36-axis matrix barrel: `composeGameBlueprint`, `suggestMatrixFromPrompt`, `listMatrixAxes`, all 36-axis `*_RECIPES` tables, and `getRuntimeCombatStyle`/`getRuntimeAiBehavior`/`getRuntimeVfxDensity`/`getRuntimeSessionLength`/`getRuntimeEconomyModel`/`getRuntimeNarrativeDelivery`/`getRuntimePhysicsFeel`/`getRuntimeCameraJuice`/`getRuntimeProgressionCurve`/`getRuntimeWorldScale`/`getRuntimeSoundMix`/`getRuntimeUiDensity`/`getRuntimeAccessibilityPreset`/`getRuntimeProceduralAudioFoley`/`getRuntimeAnimationStyle`/`getRuntimeScoringStructure` (kept separate from `@engine` so game bundles stay lean) |
 | `@engine/*` | `./engine/*` | Submodule access when extending engine internals |
@@ -22,7 +23,7 @@ This document is the authoritative TypeScript and CLI contract reference for Ope
 - **`verbatimModuleSyntax: true`**: Always import types with `import type { ... } from '@engine';`.
 - **`erasableSyntaxOnly: true`**: Do **not** use TypeScript `enum`, `namespace`, or constructor parameter properties (`constructor(public x: number)`). Use string-literal union types and plain interfaces/objects.
 - **`noUncheckedIndexedAccess: true`**: Array and record indexing returns `T | undefined`; always narrow before dereferencing (`const e = world.enemies[i]; if (!e) continue;`).
-- **Zero `any` / Zero `@ts-ignore` & Pure `src/sim/` + `src/content/`**: Never use `Math.random()`, wall-clock timers (`Date.now()`, `performance.now()`), DOM/storage globals, or value imports from `@engine/2d`, `@engine/3d`, render, UI, or audio inside `src/sim/` or `src/content/`.
+- **Pure simulation and content** — Keep `Math.random()`, wall-clock timers, DOM/storage globals and value imports from `@engine/2d`, `@engine/3d`, `@engine/vfx`, render, UI and audio out of `src/sim/` and `src/content/`. Strict TypeScript prohibits `any` and `@ts-ignore`.
 
 ---
 
@@ -401,6 +402,12 @@ export interface MutableBotInput<TAction extends string = string> {
 
 ## 6. Studio 2D & 3D Rendering APIs (`@engine/2d` & `@engine/3d`)
 
+### [OpenVFX](OPENVFX.md) on all stages
+
+Between `stage.beginFrame(frame)` and `stage.endFrame(frame)`, call `stage.vfx.cue('score.gain', { x, y, text: '+10' })` for an event or `stage.vfx.play('pickup.coin', { x, y })` for a specific effect. Supply `z` in 3D. The stage handles the simulation clock, audio, camera feedback, reduced motion and disposal. Pass `sound: false` in VFX options for sounds the cartridge already plays. Enduring effects return handles with `moveTo`, `stop` and `kill`. Use `stage.vfx.draw()` to place a 2D effect layer beneath foreground UI.
+
+WebGL2 supports `stage.drawCustom(callback, { scene: true })` for renderers that need to sample the scene before bloom. The callback receives the active GL context, camera matrix, framebuffer size, DPR and an optional scene copy. See [the renderer contract](../engine/render2d/renderer2d.ts) for state restoration.
+
 ### `Stage2D` (`@engine/2d`) — Sprites, Atlases, `bakeTerrain` & Lit `gouache` / `gloss` Materials
 
 `createStage2D(canvas, overlayCanvas, meta)` provides a dependency-free WebGL2 studio 2D renderer:
@@ -409,7 +416,7 @@ export interface MutableBotInput<TAction extends string = string> {
 - **Procedural Textured Playfields (`stage.bakeTerrain` / `bakeTerrainTexture2D`)**: Bake multi-octave noise, normal-lit tiles, and ambient occlusion into cached GPU textures across **30 terrain kinds** (`'meadow-grass'`, `'cobblestone'`, `'dark-metal-deck'`, `'desert-sand'`, `'deep-space-nebula'`, `'wood-planks'`, `'water-ripples'`, `'snow-ice'`, `'paper-grain'`, `'halftone-paper'`, `'blueprint-grid'`, `'mosaic-tile'`, `'woven-fabric'`, `'brass-rivets'`, `'dither-matrix'`, `'voxel-grid'`, `'concrete-slabs'`, `'porcelain-tile'`, `'fresco-plaster'`, `'circuit-trace'`, `'sand-zen-rake'`, `'marble-vein'`, `'copper-plate'`, `'jade-carving'`, `'greek-terracotta'`, `'runestone-slate'`, `'bamboo-tatami'`, `'lava-basalt'`, `'coral-reef'`, `'stained-cathedral'`).
 - **Canvas2D Tactile Surfaces & UI Kit (`bakeProceduralSurface`, `canvas2d-kit`, `minimap2d` & `camera-rig-ext2d`)**: Synthesize **25 procedural surfaces** (`'parchment'`, `'wood'`, `'stone'`, `'linen'`, `'water'`, `'pixel-dither'`, `'halftone'`, `'blueprint'`, `'chalk'`, `'mosaic'`, `'woven-felt'`, `'concrete'`, `'frosted-glass'`, `'porcelain'`, `'fresco'`, `'circuit'`, `'zen-sand'`, `'marble'`, `'copper'`, `'jade'`, `'terracotta-pottery'`, `'runestone'`, `'tatami'`, `'lava-crust'`, `'coral'`), plus `drawNineSlice`, `rasterizeSvgSprite`, `canvas2d-kit` primitives, `drawMinimap2D` / `drawRadarSweep2D`, and `@engine/render2d/camera-rig-ext2d.ts` (`worldToIso2D`, `isoToWorld2D`, `axialToPixelHex2D`, `pixelToAxialHex2D`, `computeParallaxOffset2D`, `computeMultiTargetBounds2D`).
 - **5-Layer Depth, Camera Rig, Tilemap Renderer & Lit `gouache` / `gloss` Materials**: Call `stage.markLayer()` for each depth plane (sky/parallax, terrain, contact shadows, actors, VFX), use `CameraRig2D` + `computeSpriteFrameUV` + `drawTilemap2D`, and construct articulated rigs from **`>= 6–12` subparts** shaded with `gouache` or `gloss` plus soft dark ground contact shadows—never flat unlit SDF circles or boxes!
-- **Tight HDR Post-Bloom, Particles (`densityScale`) & Overlay**: Configure tight selective bloom (`bloomThreshold >= 0.88`, `bloomStrength <= 0.26`), `ParticleSystem2D` (scale burst `count` and `densityScale` from `getRuntimeVfxDensity(meta.vfxDensity).particleScale` and `reducedMotion`), `OverlayText2D`, and `getVisualMetrics()`.
+- Use tight selective bloom (`bloomThreshold >= 0.88`, `bloomStrength <= 0.26`) with `stage.vfx` and `OverlayText2D`. Existing `ParticleSystem2D` and `createCanvas2DFx` calls use OpenVFX internally.
 
 ### `Stage3D` (`@engine/3d`) — `loadNormalizedGlb`, `bakeProceduralPbrMaterial`, IBL & Tight HDR
 
@@ -419,7 +426,7 @@ export interface MutableBotInput<TAction extends string = string> {
 - **Extended 3D Kit (`@engine/render3d/kit3d-ext.ts`)**: `buildProceduralTree3D` (`'pine' | 'broadleaf' | 'stylized'`), `buildProceduralArch3D`, `buildProceduralCrystal3D`, `buildSplineRibbonGeometry3D(spline, options?)`, and damped `stepOrbitCamera3D(camera, state, dt, input?)`.
 - **Hero Tracking & Shadow Focus (`stage.setHeroObject(obj)`, `stage.focusShadows(target, radius)`)**: Register the hero mesh for `VisualMetrics.heroScreenSizePx` telemetry and keep directional shadow frustums crisp around the player.
 - **Tight HDR Post-Pipeline (`PostPipeline3D` / `BloomSettings3D`)**: Keep `threshold >= 0.88` and `strength <= 0.26` so metallic speculars and engine plumes sparkle without washing out scene contrast.
-- **`TacticalOverlay3D`, `BurstParticles3D`, `TrailRibbon3D` & `QualityGovernor`**: Crisp DPR-scaled 3D-to-2D projected brackets/telegraphs, pooled GPU burst particles (scalable via `densityScale` / `particleScale`), `disposeObject3D` cleanup, and automatic 60 FPS quality tier governance.
+- Use `TacticalOverlay3D` for projected brackets and telegraphs, `stage.vfx` for effects and trails, `disposeObject3D` for cleanup and `QualityGovernor` for adaptive rendering. The older `BurstParticles3D` API keeps its instanced mesh interface.
 
 ---
 
@@ -452,6 +459,10 @@ Every CLI tool accepts `--json` for structured machine-readable diagnostics:
 
 | Command | Speed | Purpose |
 | :--- | :--- | :--- |
+| `node tools/vfx.mjs list` / `verify` | Offline | Inspect the installed effects and verify every locked OpenVFX file |
+| `node tools/vfx.mjs search <words>` / `info <id>` | Registry | Find effects, variants, parameters and event bindings |
+| `node tools/assets.mjs search <words> [--json]` | Hosted or offline | [OpenAssets search and verified downloads](../assets/README.md) |
+| `node tools/antgames.mjs [<slug>] [--json]` | Public API | Check availability and [prepare an Ant Games listing locally](PUBLISH.md#ant-games) |
 | `node tools/new-game.mjs <slug> [--title "..."] [--from-prompt "..."] [--<36-axis-flags>] [--mode <2d\|canvas2d\|3d\|custom>] [--orientation <landscape\|portrait\|any>] [--preset <id>] [--music <mood>] [--quality prototype\|polished\|flagship] [--target demo\|production] [--i18n en,zh] [--preview] [--list-matrix] [--json]` | `< 100 ms` | Scaffolds `games/<slug>/` (`game.json`, `DESIGN.md`, `src/`) from the 36-Axis Matrix (all 36 CLI flags in `docs/MATRIX.md`), dry-runs blueprints via `--preview`, or lists all valid IDs via `--list-matrix` |
 | `node tools/blender.mjs <probe\|run\|sheet> ... [--json]` | `1–6 s` | Runs headless Blender Python scripts importing `tools/blender/og_blender_kit.py` to build beveled `.glb.gz` 3D assets, pre-rendered multi-angle lit 2D sprite sheets, and `2048×512` 4-view proof renders |
 | `node tools/art.mjs <status\|bake-backdrop\|image> ... [--json]` | `< 1 s` | Bakes `1600×900` offline WebGL2 FBM backdrops across **30 presets** (`twilight-sky`, `deep-nebula`, `parchment-map`, `forest-canopy`, `gothic-cathedral`, `synthwave-horizon`, `abyssal-ocean`, `watercolor-meadow`, `art-deco-sunburst`, `sumi-ink-mountains`, `blueprint-grid`, `halftone-comic`, `chalkboard-slate`, `desert-mosaic`, `vector-grid`, `aurora-glass`, `sunlit-ocean`, `neon-rain-alley`, `foggy-gaslamp`, `crystalline-cavern`, `zen-garden-mist`, `neoclassical-sky`, `submerged-sonar`, `jade-temple-mist`, `aegean-vase-sunset`, `nordic-fjord-runes`, `volcanic-caldera`, `bamboo-mist-dojo`, `coral-reef-sunbeams`, `retro-arcade-carpet`, or auto-matched via `--art` / `--setting`) and supports optional BYOK image synthesis with anti-copycat prompt hygiene |

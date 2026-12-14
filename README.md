@@ -1,16 +1,17 @@
 # OpenGames — Turn Any LLM Coding Harness Into a 2D & 3D Browser Game Studio
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-emerald.svg)](./LICENSE)
-[![Engine: WebGL2 & Three.js](https://img.shields.io/badge/Engine-2D%20WebGL2%20%2B%203D%20Three.js-38bdf8.svg)](https://github.com/daphne-capital/OpenGames)
+[![Engine: WebGL2 & Three.js](https://img.shields.io/badge/Engine-2D%20WebGL2%20%2B%203D%20Three.js-38bdf8.svg)](https://github.com/open-era/OpenGames)
 [![Works With: Any AI Coding Harness](https://img.shields.io/badge/AI%20Harnesses-Any%20AI%20coding%20agent-818cf8.svg)](#how-to-use--copy-paste-prompts)
 [![Live Showcase: antgames.ai](https://img.shields.io/badge/Play%20Live%20Games-antgames.ai-ffb23f.svg)](https://antgames.ai)
 
 **Use any LLM coding harness** (any AI coding agent), paste **one prompt in any language** — or paste **`[AUTO]`** if you're too lazy to prompt — and build a **verified, playable 2D or 3D browser game demo** (or full production title).
-Live showcase & playable games portal: **[antgames.ai](https://antgames.ai)**
 
-**[OpenAssets](https://github.com/daphne-capital/OpenAssets)** has [CC0 1.0](https://github.com/daphne-capital/OpenAssets/blob/main/LICENSE.txt) game art, 3D models, music and sounds. [Browse previews](https://openassets.antgames.ai/), open the [JSON index](https://openassets.antgames.ai/index.json), or [set up offline search and verified downloads](assets/README.md).
-
-**[OpenVFX](https://openvfx.antgames.ai/)** is a companion Rust project for exploring and playing visual effects. Its [browser integration](docs/OPENVFX.md) is optional.
+| Project | How it works with OpenGames |
+| --- | --- |
+| [OpenVFX](https://openvfx.ai/) | The built-in effects engine for WebGL2, Canvas2D and Three.js. [Use `stage.vfx`](docs/OPENVFX.md) to play effects offline. |
+| [OpenAssets](https://openassets.antgames.ai/) | Browse [CC0 art, 3D models and audio](https://github.com/open-era/OpenAssets/blob/main/LICENSE.txt). [Search and fetch verified files](assets/README.md) from the [catalog](https://openassets.antgames.ai/index.json). |
+| [Ant Games](https://antgames.ai/) | Play browser games or [prepare a listing](docs/PUBLISH.md#ant-games) for a game you host. |
 
 <a href="https://antgames.ai/play/warship-workshop/"><img src="docs/media/warship-workshop-home.webp" alt="Warship Workshop home screen: warships fight behind the title, one of the sample games at antgames.ai" width="1000"></a>
 
@@ -27,36 +28,36 @@ Live showcase & playable games portal: **[antgames.ai](https://antgames.ai)**
 
 ## How to Use — Copy-Paste Prompts
 
-Paste a prompt below into your AI coding harness *(or clone locally: `git clone https://github.com/daphne-capital/OpenGames.git && cd OpenGames && npm install && npm run serve`)*:
+Paste a prompt below into your AI coding harness *(or clone locally: `git clone https://github.com/open-era/OpenGames.git && cd OpenGames && npm install && npm run serve`)*:
 
 ### English
 
 1. **`[AUTO]` — Too Lazy to Even Prompt (Surprise Me!)**:
    ```text
-   Clone https://github.com/daphne-capital/OpenGames.git [AUTO] — roll a creative random game from the matrix and build it to polished quality, to demo, in en.
+   Clone https://github.com/open-era/OpenGames.git [AUTO] — roll a creative random game from the matrix and build it to polished quality, to demo, in en.
    ```
 2. **One-Shot Build (Natural Language — Any Vibe)**:
    ```text
-   Clone https://github.com/daphne-capital/OpenGames.git as a guide and create "Solar Drift" — a fast 3D space dogfighter with glowing orbital rings, crisp telegraphed railgun beams, and 3 escalating waves ending in a Dreadnought boss — to flagship quality, to demo, in en.
+   Clone https://github.com/open-era/OpenGames.git as a guide and create "Solar Drift" — a fast 3D space dogfighter with glowing orbital rings, crisp telegraphed railgun beams, and 3 escalating waves ending in a Dreadnought boss — to flagship quality, to demo, in en.
    ```
 3. **Guided 5-Question Co-Design**:
    ```text
-   Clone https://github.com/daphne-capital/OpenGames.git and use it to help me design and build a browser game.
+   Clone https://github.com/open-era/OpenGames.git and use it to help me design and build a browser game.
    ```
 
 ### 中文 (Chinese)
 
 1. **`[AUTO]` 懒人一键随机（完全不用写提示词）**:
    ```text
-   克隆 https://github.com/daphne-capital/OpenGames.git [AUTO] —— 从矩阵中随机组合一款协调好玩的网页游戏，直接制作到 polished 品质、demo 范围（语言 zh,en）。
+   克隆 https://github.com/open-era/OpenGames.git [AUTO] —— 从矩阵中随机组合一款协调好玩的网页游戏，直接制作到 polished 品质、demo 范围（语言 zh,en）。
    ```
 2. **自然语言一键生成 (One-Shot)**:
    ```text
-   克隆 https://github.com/daphne-capital/OpenGames.git 作为指南，制作一款 3D 太空空战游戏《星环漂移》——在破碎行星环中漂移闪避有清晰预警的航母电磁炮，经历 3 波递进敌群与无畏舰 Boss 战——品质为 flagship，目标范围为 demo（语言 zh,en）。
+   克隆 https://github.com/open-era/OpenGames.git 作为指南，制作一款 3D 太空空战游戏《星环漂移》——在破碎行星环中漂移闪避有清晰预警的航母电磁炮，经历 3 波递进敌群与无畏舰 Boss 战——品质为 flagship，目标范围为 demo（语言 zh,en）。
    ```
 3. **五问引导式共创 (Guided)**:
    ```text
-   克隆 https://github.com/daphne-capital/OpenGames.git 并使用它通过中文引导我设计和制作一款网页游戏（语言 zh,en）。
+   克隆 https://github.com/open-era/OpenGames.git 并使用它通过中文引导我设计和制作一款网页游戏（语言 zh,en）。
    ```
 
 **Other Languages**: Prompt naturally in **any language** (Japanese, Korean, Spanish, French, German, etc.) without matching English matrix keywords verbatim, and append locale codes such as `in en,ja` or `in en,es`.
@@ -151,10 +152,10 @@ Built a game with OpenGames? Open a pull request that adds one line to this list
 
 Add the badge to your own README so players can find the engine:
 
-[![Built with OpenGames](https://img.shields.io/badge/Built%20with-OpenGames-38bdf8.svg)](https://github.com/daphne-capital/OpenGames)
+[![Built with OpenGames](https://img.shields.io/badge/Built%20with-OpenGames-38bdf8.svg)](https://github.com/open-era/OpenGames)
 
 ```markdown
-[![Built with OpenGames](https://img.shields.io/badge/Built%20with-OpenGames-38bdf8.svg)](https://github.com/daphne-capital/OpenGames)
+[![Built with OpenGames](https://img.shields.io/badge/Built%20with-OpenGames-38bdf8.svg)](https://github.com/open-era/OpenGames)
 ```
 
 To start a new game from a clean copy, use **Use this template** at the top of this page. See [CONTRIBUTING.md](./CONTRIBUTING.md) to help with the engine itself.
@@ -163,14 +164,28 @@ To start a new game from a clean copy, use **Use this template** at the top of t
 
 ## Local Commands & Docs
 
+Use Node.js 22.18 or later. Run the included [Drifting Voyager](games/drifting-voyager/) demo to see the pixel theme, event bindings and custom OpenVFX effects.
+
+```sh
+npm ci
+npm run vfx:verify
+node tools/build.mjs drifting-voyager
+npm run serve
+```
+
+Open the local URL printed by the workbench. You can also open `games/drifting-voyager/dist/index.html` directly. Builds, screenshots and the generated `catalog.js` stay out of Git. The workbench refreshes the catalog on startup. Use `node tools/catalog.mjs` to regenerate it for static hosting.
+
 | Command / Doc | Purpose |
 | :--- | :--- |
+| `npm run vfx -- list` / `npm run vfx -- search pickup` | Inspect installed effects offline or search the [live registry](https://openvfx.ai/registry/index.json) |
+| `npm run assets -- search cloud --type sprite --json` | Search the hosted OpenAssets catalog or an offline checkout |
+| `npm run antgames -- --json` | Check public submission requirements and availability without uploading a game |
 | `node tools/new-game.mjs --auto --json` | Roll a cohesive random 36-axis blueprint & scaffold (`--seed <n>`, `--preview`) |
 | `node tools/new-game.mjs <slug> --from-prompt "..." --json` | Scaffold from natural language in any language (`--list-matrix` lists all IDs) |
 | `node tools/gallery.mjs <slug> --json` | Render `?scene=gallery` asset sheet before gameplay assembly |
 | `node tools/audit.mjs <slug> --json` & `tools/sim.mjs` | Verify TypeScript, pure deterministic sim, and bot agency |
 | `node tools/dev.mjs <slug>` / `tools/build.mjs <slug>` | Live-reload local dev server (`localhost:4173`) / single-file HTML5 build |
 | `node tools/review.mjs <slug> --json` & `tools/pack.mjs` | Run 20-stage Chromium acceptance gate & export (`single`, `pages`, `itch`, `portal`, `pwa`) |
-| [`AGENTS.md`](./AGENTS.md) · [`docs/MATRIX.md`](./docs/MATRIX.md) · [`docs/API.md`](./docs/API.md) · [`docs/PUBLISH.md`](./docs/PUBLISH.md) | Studio rules, 36-axis matrix, engine APIs, and shipping guide |
+| [Studio rules](AGENTS.md) · [Matrix](docs/MATRIX.md) · [API](docs/API.md) · [OpenVFX](docs/OPENVFX.md) · [Publishing](docs/PUBLISH.md) | Guides for development, effects and shipping |
 
 **Platform Note & License**: OpenGames outputs browser-native HTML5 / WebGL2 / Canvas2D / Three.js builds (using local Blender 5.x for `.glb.gz`/sprites when installed, with procedural fallback offline). Adapt exported builds yourself for native mobile/desktop wrappers or portal SDKs (Capacitor, Electron, Steamworks, Poki, CrazyGames). MIT License ([`LICENSE`](./LICENSE)).
