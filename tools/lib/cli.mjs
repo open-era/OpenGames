@@ -39,6 +39,11 @@ const BOOL_FLAGS = new Set([
   'skip-tsc',
   'auto',
   'random',
+  'clean',
+  'vfx-api',
+  'slim',
+  'mcp',
+  'no-prewarm',
 ]);
 
 /**

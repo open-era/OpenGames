@@ -218,6 +218,30 @@ const SHELL_CSS = `
   padding: max(18px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
   background: var(--og-backdrop); pointer-events: auto; overflow: hidden; z-index: 15;
 }
+.og-overlay-top-crest {
+  align-items: flex-start;
+  padding-top: max(28px, env(safe-area-inset-top));
+  background: linear-gradient(180deg, rgba(4, 7, 18, 0.32) 0%, rgba(4, 7, 18, 0.08) 46%, rgba(4, 7, 18, 0) 100%);
+}
+.og-overlay-top-crest .og-card {
+  width: min(480px, 90vw);
+  padding: 16px 22px;
+  gap: 8px;
+}
+.og-overlay-top-crest .og-title { font-size: clamp(24px, 3.2vw, 34px); }
+.og-overlay-top-crest .og-subtitle { font-size: 15px; }
+.og-overlay-bottom-bar {
+  align-items: flex-end;
+  padding-bottom: max(28px, env(safe-area-inset-bottom));
+  background: linear-gradient(0deg, rgba(4, 7, 18, 0.42) 0%, rgba(4, 7, 18, 0.14) 44%, rgba(4, 7, 18, 0) 100%);
+}
+.og-overlay-bottom-bar .og-card {
+  width: min(680px, 92vw);
+  padding: 16px 24px;
+  gap: 8px;
+}
+.og-overlay-bottom-bar .og-title { font-size: clamp(24px, 3.2vw, 34px); }
+.og-overlay-bottom-bar .og-subtitle { font-size: 15px; }
 .og-card {
   width: min(520px, 92vw); max-height: calc(100% - 12px); overflow-y: auto;
   background: var(--og-surface-strong); border: 1px solid var(--og-border);

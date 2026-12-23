@@ -4,6 +4,7 @@ import { VisualMetricsTracker2D } from './metrics2d.ts';
 import { PALETTES_2D, getPalette2DForArtStyle, hexToRgba, lerpColorHex, writeHexRgba, type Palette2D } from './palettes.ts';
 import { ParticleSystem2D } from './particles2d.ts';
 import { StageVfx, type StageVfxOptions } from '../effects/stage-vfx.ts';
+import { getRemoteOpenVfx } from '../effects/openvfx-api.ts';
 import { mountOpenGames2D } from '../vfx/hosts/opengames2d.ts';
 import { allocFbo2D, initGpu2D, type FboTarget2D, type GpuState2D } from './shaders2d.ts';
 import {
@@ -134,7 +135,7 @@ export class Stage2D {
     this.gpu = initGpu2D(gl, this.instData.byteLength, STRIDE * 4);
     this.isHdr = this.gpu.isHdr;
     this.sprites = new SpriteBatch2D(gl, 1024);
-    this.vfx = new StageVfx(options => mountOpenGames2D(this, options), meta, vfx);
+    this.vfx = new StageVfx(options => (getRemoteOpenVfx()?.mountOpenGames2D ?? mountOpenGames2D)(this, options), meta, vfx);
     this.text = new OverlayText2D(overlayCanvas, (wx, wy, out) => this.worldToScreen(wx, wy, out));
     canvas.addEventListener('webglcontextlost', this.onContextLost);
     canvas.addEventListener('webglcontextrestored', this.onContextRestored);

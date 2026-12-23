@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "openvfx": {
+      "type": "http",
+      "url": "https://openvfx.ai/mcp"
+    }
+  }
+}

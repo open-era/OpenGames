@@ -135,12 +135,23 @@ async function samplePlayFrame(session, relDist, playQuery, stepSec, label, view
   }
 }
 
-/** Stage 17: Verify SHA-256-matched `gallery.png` + `gallery.meta.json` and distinct signature vs normal play. */
+/** Stage 17: Verify SHA-256-matched `gallery.png` + `gallery.meta.json`, distinct signature vs normal play, and VFX gallery coverage. */
 export async function checkGalleryProof(session, slug, relDist, gameDir) {
   const distFile = path.join(gameDir, 'dist', 'index.html');
   const currentSha = sha256File(distFile);
   const galleryPng = path.join(gameDir, '.shots', 'gallery.png');
   const galleryMetaFile = path.join(gameDir, '.shots', 'gallery.meta.json');
+  const gameJsonFile = path.join(gameDir, 'game.json');
+
+  let meta = null;
+  if (fs.existsSync(gameJsonFile)) {
+    try {
+      meta = JSON.parse(fs.readFileSync(gameJsonFile, 'utf8'));
+    } catch {
+      meta = null;
+    }
+  }
+  const vfxBoundCount = Array.isArray(meta?.vfx?.effects) ? meta.vfx.effects.length : 0;
 
   let galleryMeta = null;
   if (fs.existsSync(galleryPng) && fs.existsSync(galleryMetaFile)) {
@@ -165,11 +176,26 @@ export async function checkGalleryProof(session, slug, relDist, gameDir) {
       `gallery-proof: ?scene=gallery rendered the identical frame signature (${playStats.signature}) as normal ?auto=1 play. Implement a dedicated asset showcase for ?scene=gallery.`,
     );
   }
+
+  let vfxCoverageOk;
+  if (vfxBoundCount > 0) {
+    const pngNonEmpty = fs.existsSync(galleryPng) && fs.statSync(galleryPng).size > 0;
+    const rich = Number(galleryMeta.stats.uniqueColors ?? 0) >= 64;
+    if (!pngNonEmpty || !rich) {
+      throw new Error(
+        `gallery-proof: Game binds ${vfxBoundCount} OpenVFX effect(s), so gallery.png must be non-empty and rich (uniqueColors=${galleryMeta.stats.uniqueColors}, expected >= 64).`,
+      );
+    }
+    vfxCoverageOk = true;
+  }
+
   return {
     distSha256: currentSha,
     uniqueColors: galleryMeta.stats.uniqueColors,
     gallerySignature: galleryMeta.stats.signature,
     playSignature: playStats.signature,
+    vfxBoundCount,
+    ...(vfxCoverageOk ? { vfxCoverageOk } : {}),
   };
 }
 

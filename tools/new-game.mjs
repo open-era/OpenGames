@@ -14,7 +14,7 @@
  *     [--orientation landscape|portrait|any] [--mode 2d|3d|canvas2d|custom] [--archetype action|pointer|blank]
  *     [--profile <GenreProfile>] [--preset neon-cyber|...|custom] [--music arcade-drive|...|custom|none]
  *     [--genre Arcade] [--quality prototype|polished|flagship] [--target demo|production] [--description "..."]
- *     [--i18n en,zh] [--auto|--random] [--seed <n>] [--preview] [--list-matrix] [--json]
+ *     [--i18n en,zh] [--clean] [--vfx-api] [--vfx-queries "<q1>,<q2>,..."] [--auto|--random] [--seed <n>] [--preview] [--list-matrix] [--json]
  */
 
 import fs from 'node:fs';
@@ -37,9 +37,33 @@ import {
   slugToTitle, copyTemplateDir, buildDescription,
   defaultGameJson, patchCartridgeSource,
 } from './lib/scaffold-helpers.mjs';
+import { bindGameVfx } from './lib/openvfx-api.mjs';
 
 const ARCHETYPES = Object.freeze(['action', 'pointer', 'blank']);
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const CLEAN_STARTER_RENDER_FILES = Object.freeze(['src/render/sprites.ts', 'src/render/view.ts']);
+
+/** Choose sensible default OpenVFX queries for a scaffolded game blueprint (`--vfx-api`). */
+export function defaultVfxQueriesForBlueprint(blueprint) {
+  const genreId = String(blueprint?.genre ?? blueprint?.genreId ?? '').toLowerCase();
+  const profile = String(blueprint?.genreProfile ?? '').toLowerCase();
+  if (profile === 'platformer' || /(?:platformer|metroidvania|runner)/.test(genreId)) {
+    return ['jump dust puff', 'dash trail', 'sword slash', 'hit spark', 'coin pickup', 'explosion', 'checkpoint glow', 'heal aura'];
+  }
+  if (profile === 'pointer-puzzle' || /(?:puzzle|match|card|board|tetris|solitaire|chess|mahjong|word)/.test(genreId)) {
+    return ['sparkle burst', 'magic ring', 'combo flash', 'confetti celebration', 'glow aura', 'coin pickup', 'tile shatter', 'warning pulse'];
+  }
+  if (profile === 'tactical-strategy' || /(?:strategy|tower-defense|tactics|rts|4x|autobattler|city-builder)/.test(genreId)) {
+    return ['muzzle flash', 'explosion', 'lightning strike', 'warning ring', 'shield bubble', 'heal aura', 'hit spark', 'magic beam'];
+  }
+  if (profile === 'physics-builder' || /(?:racing|driving|flight|physics|builder|sandbox|rally|drift)/.test(genreId)) {
+    return ['boost flame', 'dust puff', 'spark shower', 'explosion', 'warning ring', 'checkpoint glow', 'coin pickup', 'smoke trail'];
+  }
+  if (profile === 'narrative-rpg' || /(?:rpg|dungeon|adventure|visual-novel|souls)/.test(genreId)) {
+    return ['sword slash', 'fireball', 'heal aura', 'shield bubble', 'magic portal', 'hit spark', 'coin pickup', 'level up burst'];
+  }
+  return ['muzzle flash', 'sword slash', 'hit spark', 'explosion', 'dash trail', 'warning ring', 'coin pickup', 'heal aura', 'lightning strike', 'shield bubble'];
+}
 
 function fail(code, message, suggestedFix = '') {
   const err = new Error(message);
@@ -147,6 +171,17 @@ export function scaffoldNewGame(opts) {
     __GENRE__: genre, __QUALITY__: quality, __TARGET__: target, __DESCRIPTION__: description,
   });
 
+  const removedStarterFiles = [];
+  if (opts.clean) {
+    for (const relFile of CLEAN_STARTER_RENDER_FILES) {
+      const targetFile = path.join(destDir, relFile);
+      if (fs.existsSync(targetFile)) {
+        fs.rmSync(targetFile, { force: true });
+        removedStarterFiles.push(relFile);
+      }
+    }
+  }
+
   const cartridgePath = path.join(destDir, 'src', 'cartridge.ts');
   if (fs.existsSync(cartridgePath)) {
     const patched = patchCartridgeSource(fs.readFileSync(cartridgePath, 'utf8'), {
@@ -187,6 +222,7 @@ export function scaffoldNewGame(opts) {
     languages: meta.languages,
     dir: path.relative(ROOT, destDir).replace(/\\/g, '/'),
     catalogCount: catalog.count,
+    ...(opts.clean ? { clean: true, removedStarterFiles } : {}),
   };
 }
 
@@ -195,7 +231,7 @@ function collectCliOpts(args) {
     slug: args._[0], title: args.title, description: args.description,
     fromPrompt: args['from-prompt'], mode: args.mode, archetype: args.archetype, profile: args.profile,
     preset: args.preset, music: args.music, genre: args.genre, quality: args.quality, target: args.target,
-    i18n: args.i18n, force: Boolean(args.force),
+    i18n: args.i18n, force: Boolean(args.force), clean: Boolean(args.clean),
     auto: Boolean(args.auto || args.random), seed: args.seed, preview: Boolean(args.preview),
   };
   for (const spec of MATRIX_AXIS_SPECS) out[spec.optKey] = args[spec.cliKey];
@@ -223,7 +259,36 @@ function formatPreviewText(d) {
   return lines.join('\n');
 }
 
-function main() {
+function formatScaffoldText(d) {
+  const lines = [
+    `[new-game] Scaffolded ${d.title} (${d.mode}, art=${d.artStyle}, genre=${d.genreId}, lighting=${d.lightingMood}, meta=${d.metaProgression}, quality=${d.quality}, target=${d.target}) at ${d.dir}`,
+  ];
+  if (d.clean && Array.isArray(d.removedStarterFiles) && d.removedStarterFiles.length > 0) {
+    lines.push(`  Cleaned starter render files: ${d.removedStarterFiles.join(', ')}`);
+  }
+  if (d.vfx) {
+    const warmed = d.vfx.prewarmed > 0 ? ` (prewarmed ${d.vfx.prewarmed} script(s))` : '';
+    lines.push(`[vfx] Bound ${d.vfx.effects.length} OpenVFX effect(s)${warmed}:`);
+    for (const m of d.vfx.matches ?? []) {
+      const warn = m.warning ? ` [${m.warning}]` : '';
+      lines.push(`  - "${m.query}" -> ${m.id ?? 'none'} (p=${Number(m.p ?? 0).toFixed(2)}, ${m.review ?? '?'})${warn} | ${m.stageCode ?? ''}`);
+    }
+    const specEntries = Object.entries(d.vfx.specs ?? {});
+    if (specEntries.length > 0) {
+      lines.push('Bound Effect Specs (use / timing / params / variants):');
+      for (const [id, s] of specEntries) {
+        const p = s.params?.length ? ` params=[${s.params.join(',')}]` : '';
+        const v = s.variants?.length ? ` variants=[${s.variants.join(',')}]` : '';
+        lines.push(`  * ${id} (${s.timing}, ${s.duration ?? '?'}s): ${s.use}${p}${v}`);
+      }
+    }
+  } else if (d.vfxError) {
+    lines.push(`[vfx] Auto-bind skipped/failed: ${d.vfxError}`);
+  }
+  return lines.join('\n');
+}
+
+async function main() {
   const args = parseArgs();
   const isJson = Boolean(args.json);
   if (args['list-matrix']) {
@@ -243,7 +308,7 @@ function main() {
     const flags = MATRIX_AXIS_SPECS.map((s) => `[${s.flag} <id>]`).join(' ');
     failResult(
       'MISSING_SLUG',
-      `Usage: node tools/new-game.mjs <slug> [--auto|--random] [--seed <n>] [--from-prompt "..."] ${flags} [--mode 2d|3d|canvas2d|custom] [--preview] [--list-matrix] [--json]`,
+      `Usage: node tools/new-game.mjs <slug> [--auto|--random] [--seed <n>] [--from-prompt "..."] ${flags} [--mode 2d|3d|canvas2d|custom] [--clean] [--vfx-api] [--vfx-queries "<q1>,<q2>"] [--preview] [--list-matrix] [--json]`,
       'Provide a lowercase kebab-case slug, pass --auto for a surprise roll, pass --preview to dry-run a blueprint, or pass --list-matrix.',
       {},
       isJson,
@@ -251,8 +316,33 @@ function main() {
   }
   try {
     const res = scaffoldNewGame(opts);
-    emitResult(res, isJson, (d) =>
-      `[new-game] Scaffolded ${d.title} (${d.mode}, art=${d.artStyle}, genre=${d.genreId}, lighting=${d.lightingMood}, meta=${d.metaProgression}, quality=${d.quality}, target=${d.target}) at ${d.dir}`);
+    const rawVfxQueries = typeof args['vfx-queries'] === 'string'
+      ? args['vfx-queries'].split(',').map((s) => s.trim()).filter(Boolean)
+      : [];
+    const vfxQueries = rawVfxQueries.length > 0
+      ? rawVfxQueries
+      : (args['vfx-api'] ? defaultVfxQueriesForBlueprint(res) : []);
+    if (vfxQueries.length > 0) {
+      try {
+        const bound = await bindGameVfx(res.slug, {
+          queries: vfxQueries,
+          replace: true,
+          prewarm: !args['no-prewarm'],
+          mcp: Boolean(args.mcp),
+          domain: typeof args['vfx-domain'] === 'string' ? args['vfx-domain'] : undefined,
+        });
+        res.vfx = {
+          effects: bound.vfx.effects,
+          scripts: bound.vfx.scripts,
+          prewarmed: bound.prewarmed,
+          matches: bound.matches,
+          specs: bound.specs,
+        };
+      } catch (vfxErr) {
+        res.vfxError = vfxErr?.message || String(vfxErr);
+      }
+    }
+    emitResult(res, isJson, formatScaffoldText);
   } catch (err) {
     failResult(err?.code || 'SCAFFOLD_FAILED', err?.message || String(err), err?.suggestedFix || '', {}, isJson);
   }

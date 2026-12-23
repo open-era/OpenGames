@@ -16,6 +16,7 @@ import { computeSceneVisualMetrics3D, type SceneMetricsOptions3D } from './metri
 import { TacticalOverlay3D, type WorldPoint3D } from './overlay2d.ts';
 import { minQualityTier, QualityGovernor } from './quality-governor.ts';
 import { StageVfx } from '../effects/stage-vfx.ts';
+import { getRemoteOpenVfx } from '../effects/openvfx-api.ts';
 import { mountOpenGames3D, type OpenGames3DOptions } from '../vfx/hosts/opengames3d.ts';
 
 export { computeSceneVisualMetrics3D, type SceneMetricsOptions3D };
@@ -105,7 +106,11 @@ export function createStage3D(
   canvas.addEventListener('webglcontextlost', onContextLost);
   canvas.addEventListener('webglcontextrestored', onContextRestored);
 
-  const vfx = new StageVfx(options => mountOpenGames3D(THREE, { scene, camera }, { toneMapped: true, ...options }), meta, effects);
+  const vfx = new StageVfx(
+    options => (getRemoteOpenVfx()?.mountOpenGames3D ?? mountOpenGames3D)(THREE, { scene, camera }, { toneMapped: true, ...options }),
+    meta,
+    effects,
+  );
   let legacy: ReturnType<typeof createBurstParticles3D> | undefined;
 
   const governor = new QualityGovernor({ initialTier: 'high' });

@@ -26,6 +26,8 @@ export type GenreProfile = 'avatar-action' | 'platformer' | 'pointer-puzzle' | '
 
 export type GameRenderMode = '2d' | '3d' | 'canvas2d' | 'custom';
 
+export type TitleLayout = 'center-card' | 'top-crest' | 'bottom-bar';
+
 export interface ShellThemeOverrides {
   readonly accent?: string;
   readonly accent2?: string;
@@ -330,6 +332,7 @@ export interface GameMeta {
   readonly strings?: Readonly<Record<string, Readonly<Record<string, string>>>>;
   readonly touchLayout?: 'stick-buttons' | 'dual-stick' | 'tap-only' | 'none';
   readonly pointerLock?: boolean;
+  readonly titleLayout?: TitleLayout;
 }
 
 export interface GameLifecycleHooks {

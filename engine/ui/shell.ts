@@ -237,7 +237,27 @@ export function createGameShell(opts: GameShellOptions): GameShellController {
   const playBtn = mkBtn('og-btn og-btn-primary', true, (e) => { e.stopPropagation(); triggerStart(); });
   const titleSettingsBtn = mkBtn('og-btn', false, openSettings);
   const titleCard = mk('div', 'og-card', [titleTop, titleH1, titleSub, titleHint, mk('div', 'og-actions', [playBtn, titleSettingsBtn])]);
-  const titleOverlay = mk('div', 'og-overlay', [titleCard]);
+  const titleLayout = meta.titleLayout ?? 'center-card';
+  const titleOverlayCls = titleLayout === 'top-crest'
+    ? 'og-overlay og-overlay-top-crest'
+    : titleLayout === 'bottom-bar'
+      ? 'og-overlay og-overlay-bottom-bar'
+      : 'og-overlay';
+  const titleOverlay = mk('div', titleOverlayCls, [titleCard]);
+  titleOverlay.dataset['ogTitleLayout'] = titleLayout;
+  if (titleLayout === 'top-crest') {
+    titleOverlay.style.alignItems = 'flex-start';
+    titleOverlay.style.paddingTop = '28px';
+    titleOverlay.style.background = 'linear-gradient(180deg, rgba(4, 7, 18, 0.32) 0%, rgba(4, 7, 18, 0.08) 46%, rgba(4, 7, 18, 0) 100%)';
+    titleCard.style.padding = '16px 22px';
+    titleCard.style.gap = '8px';
+  } else if (titleLayout === 'bottom-bar') {
+    titleOverlay.style.alignItems = 'flex-end';
+    titleOverlay.style.paddingBottom = '28px';
+    titleOverlay.style.background = 'linear-gradient(0deg, rgba(4, 7, 18, 0.42) 0%, rgba(4, 7, 18, 0.14) 44%, rgba(4, 7, 18, 0) 100%)';
+    titleCard.style.padding = '16px 24px';
+    titleCard.style.gap = '8px';
+  }
   setDialogAttrs(titleOverlay, titleH1, 'og-title-heading');
   titleOverlay.addEventListener('click', () => { if (mode === 'title' && !settingsOpen) triggerStart(); });
   const onCanvasClick = (): void => { if (mode === 'title' && !settingsOpen) triggerStart(); };

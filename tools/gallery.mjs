@@ -81,7 +81,10 @@ export async function captureGallery(slug, opts = {}) {
     try {
       await driver.load(GALLERY_QUERY);
       await driver.waitForReady();
-      await driver.page.evaluate(() => window.__GAME__?.step?.(0.5));
+      // Step 0.5s in smooth substeps so animated sprites, ribbons, and OpenVFX showcase emitters advance naturally.
+      await driver.page.evaluate(() => {
+        for (let i = 0; i < 15; i++) window.__GAME__?.step?.(0.5 / 15);
+      });
       await sleep(35);
 
       if (driver.errors.length > 0) {

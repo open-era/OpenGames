@@ -4,6 +4,7 @@ import { MARK_SHAPES } from '../vfx/core/types.ts';
 import type { Frame } from '../vfx/core/frame.ts';
 import { mountOpenGamesCanvas, type StageCanvas2DLike } from '../vfx/hosts/opengames-canvas.ts';
 import { createOpenGamesBridge, type OpenGamesOptions } from '../vfx/hosts/opengames2d.ts';
+import { getRemoteOpenVfx } from './openvfx-api.ts';
 import type { StageVfxHost } from './stage-vfx.ts';
 
 function rgb(values: ArrayLike<number>, offset = 0): string {
@@ -83,7 +84,7 @@ export function paintCanvasFrame(ctx: CanvasRenderingContext2D, frame: Frame, li
 export function mountCanvasEffects(stage: StageCanvas2DLike, options: OpenGamesOptions): StageVfxHost {
   if (typeof document !== 'undefined') {
     try {
-      return mountOpenGamesCanvas(stage, options);
+      return (getRemoteOpenVfx()?.mountOpenGamesCanvas ?? mountOpenGamesCanvas)(stage, options);
     } catch (error) {
       if (!(error instanceof Error && error.message.startsWith('OpenVFX needs WebGL2'))) throw error;
     }

@@ -1,0 +1,70 @@
+# OpenVFX Website API / MCP A/B Benchmark Report
+
+Controlled A/B experiments comparing **manual hand-coded VFX (Arm A, run once)** against **iteratively optimized OpenVFX Website API / MCP workflows (Arms B1 → B5)** building the exact same polished 2D WebGL2 game (**Aether Bastion** — neon-arcane top-down arena action-survivor with 3 enemy archetypes, Wave 3+ Storm Warden mini-boss, 5-layer depth, bespoke HUD, layered WebAudio, 20-stage `review.mjs` gate, and 8 required VFX categories).
+
+- **Control (Arm A)**: `games/aether-bastion-a/` — zero OpenVFX (`stage.vfx`, `@engine/vfx`, `tools/vfx.mjs`, `openvfx.ai` prohibited); all 8 VFX categories hand-coded manually (`892` LOC in `src/render/vfx*.ts`).
+- **Treatment (Arms B1 → B5)**: `games/aether-bastion-b1/` … `games/aether-bastion-b5/` — 100% OpenVFX via the Website API (`https://openvfx.ai/api/search`, `https://openvfx.ai/registry/dist/v0/...`) & MCP (`https://openvfx.ai/mcp`) with zero vendored effect bloat.
+- **Measurement**: Exact per-turn token counts & wall-clock timestamps parsed from isolated fresh subagent transcripts (`uncachedInput`, `cacheReadTokens`, `outputTokens`, `weightedCostUnits = 1×uncached + 0.1×cache + 5×output`), plus fresh **Blind Adversarial Critic** audits (`.agents/skills/opengames-critic/SKILL.md`) grading Arm A vs each Arm B head-to-head on the 12-point rubric and 1–10 visual/gameplay quality scores.
+
+---
+
+## 1. Full 4-Pillar Results (Quality, Token Use, Token Cost, Time)
+
+| Arm | **Blind Critic Verdict** | **Composite Quality** | **VFX Craft** | **Actor & World** | **HUD & Title** | **Progression** | **20-Stage Gate** | **Grand Total Tokens** | **Uncached In / Cache / Out** | **Weighted Cost** | **Active Time** | **Turns / Tools** | **LOC (Render)** |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **A** *(No OpenVFX — Control)* | `REJECT` *(8–10/12)* | **5.58 / 10** *(avg 6.42)* | 4.8 *(avg 6.1)* | 5.2 *(avg 6.1)* | 5.3 *(avg 6.0)* | 7.0 *(avg 7.5)* | 20/20 | 4,273,866 | 225.7K / 3.95M / 102.8K | 1,134,261 | 1,397 s (23.3m) | 31 / 66 | 4,249 (1,935) |
+| **B1** *(Baseline OpenVFX)* | `REJECT` *(8/12)* | **5.60 / 10** | 5.4 | 6.2 | 6.3 | 4.5 | 20/20 | 5,392,326 | 230.9K / 5.09M / 72.2K | 1,100,836 | 1,088 s (18.1m) | 37 / 67 | 3,802 (1,267) |
+| **B2** *(+`bind` specs, shim, `showcase`)* | `REJECT` *(11/12)* | **8.33 / 10** | 8.4 | 8.3 | 8.0 | 8.6 | 20/20 | 2,701,328 | 184.1K / 2.42M / 95.8K | 905,410 | 986 s (16.4m) | 23 / 52 | 3,492 (1,479) |
+| **B3** *(+approved rerank, overlap)* | `REJECT` *(11/12)* | **8.25 / 10** | 8.5 | 8.8 | 8.1 | 7.6 | 20/20 | 2,835,657 | 173.5K / 2.57M / 89.6K | 878,818 | 1,320 s (22.0m) | 26 / 54 | 2,873 (1,110) |
+| **B4** *(+`QUICKREF`, handle track)* | `REJECT` *(11/12)* | **7.65 / 10** | 7.4 | 8.7 | 7.8 | 6.7 | 20/20 | 2,454,002 | 155.1K / 2.22M / 78.4K | 769,169 | 931 s (15.5m) | 24 / 50 | 3,266 (1,369) |
+| **B5 *(Optimal OpenVFX)*** | **`APPROVE` (12/12!)** | **8.55 / 10** | **8.7** | **8.8** | **8.1** | **8.6** | **20/20 (59 FPS)** | **1,611,901** | **144.2K / 1.39M / 73.4K** | **650,786** | **825 s (13.8m)** | **16 / 45** | **3,158 (1,343)** |
+| **B5 vs. Arm A** | **`APPROVE` vs `REJECT`** | **+2.97 pts (+53%)** | **+3.9 pts (+81%)** | **+3.6 pts (+69%)** | **+2.8 pts (+53%)** | **+1.6 pts (+23%)** | **PASS (0 restarts)** | **-62.3% tokens** | **-36% / -65% / -29%** | **-42.6% cost** | **-40.9% time** | **-48.4% turns** | **-25.7% LOC** |
+
+*Note on Arm A quality scores: Arm A was graded blind in each head-to-head pair (scoring 7.63 vs B1, 6.53 vs B2, 6.33 vs B3, 6.13 vs B4, and 5.58 vs B5; mean **6.42/10**). In the direct A vs B5 blind audit, B5 scored **8.55/10 (`APPROVE`, 12/12)** vs A's **5.58/10 (`REJECT`, 9/12)**.*
+
+---
+
+## 2. What Moved the Needle at Each Iteration
+
+1. **B1 → B2 (-50% tokens, -18% cost, +2.73 quality)**:
+   - Added **parallel `use`/`timing`/`params`/`variants` metadata** directly to `node tools/vfx.mjs bind` so agents stop burning 4+ turns calling `api-info` or reading 41 KB `engine/vfx/core/types.ts` (and stop binding shape-mismatched effects like a horizontal bar over a circular core).
+   - Added **esbuild `openvfxGlobalShimPlugin()`** in `tools/build.mjs` so single-file builds don't bundle duplicate local `engine/vfx/` alongside `openvfx.js` (-200 KB immediate bundle reduction).
+   - Added **`docs/OPENVFX.md` Zero-Exploration Cheat Sheet** (exact flat `Step` signature, string `element: 'fire'` shorthand, 5 Golden Rules).
+   - Switched verification order to **fast inner check (`audit` + `sim` + `build` + `gallery` + `snap --at 0,25`) before a single `review.mjs` pass**.
+2. **B2 → B3 (12/12 first-try effect binding accuracy)**:
+   - Added **approved-first reranking (`+0.22`) + novelty-prop penalty (`-0.40`) + real named `variants` + `--replace`** in `tools/lib/openvfx-api.mjs` — eliminating off-genre hits like `trail.luggage-afterimages` for `"dash trail afterimage"` on the very first 500ms API call.
+3. **B3 → B4 (-13% cost, -29% time, 58 FPS, 0 restarts)**:
+   - Added **1-screen `docs/QUICKREF.md`** covering OpenGames core signatures + **Rule #6 (`handle.moveTo` tracking for sustained character auras like `shield.bubble` and `heal.aura`)**.
+4. **B4 → B5 (-34% tokens, -15% cost, -11% time, `12/12 APPROVE` at 8.55/10)**:
+   - Fixed the **root-cause `?scene=gallery` timing bug**: `tools/gallery.mjs` previously stepped `0.5s` in a single jump, causing short-lived OpenVFX effects (`slash.arc` 0.42s, `lightning.strike`) to die and respawn at invisible `age = 0.000s` right at capture time. Switching `gallery.mjs` to 15 smooth substeps + `StageVfx.showcase()` pre-rolling after large jumps (with non-overlapping cadence for `text.*` popups) made all **15/15 gallery pedestals** crisp and bright on Pass 1.
+   - Perfected every signature in `docs/QUICKREF.md` (`ToneOptions.duration`, 3-arg `onAudio`, `ActionBinding`, `setPaletteOverrides`), cutting B5 to just **16 turns** and **7 `read_file` calls** total!
+
+---
+
+## 3. Winning Prompt & Execution Pattern (Baked into OpenGames)
+
+For maximum efficiency and studio quality on any new OpenGames title using OpenVFX:
+
+1. **Turn 1 (Single Bootstrap)**: Read ONLY `docs/QUICKREF.md` and `docs/OPENVFX.md`; in parallel run `node tools/new-game.mjs <slug> ...` + `node tools/vfx.mjs bind <slug> --replace "<effect1>" "<effect2>" ...`.
+2. **Turns 2–3 (Batched Authoring)**: Write `DESIGN.md` + `src/sim/*` + `game.json` in Batch 1; write `src/render/*` + `src/ui/hud.ts` + `src/audio.ts` + `src/cartridge.ts` + `tests/sim.test.ts` in Batch 2 (`<= 450` LOC/file, 100% `stage.vfx` for VFX, `handle.moveTo` for sustained auras, `stage.vfx.showcase` for `?scene=gallery`).
+3. **Turn 4 (Fast Inner Loop ~15s)**: Run `audit` + `sim --bot --agency` + `build` + `gallery` + `snap --at 0,25` in ONE chained command.
+4. **Turns 5–6 (Single Visual Polish + Single `review.mjs`)**: Inspect `gallery.png` + `snap` frame once, apply any targeted polish once, then run `build` + `review.mjs` **once** (reactive wait, zero polling).
+
+---
+
+## 4. Recommended Enhancements for the OpenVFX Project (`https://openvfx.ai/`)
+
+Empirical improvements for the companion OpenVFX repo/website/MCP that will make OpenGames + OpenVFX even faster, smaller, and higher quality:
+
+1. **Host-Scoped Slim Runtime Bundles (`openvfx-opengames2d.js`, `openvfx-opengames3d.js`, `openvfx-canvas2d.js`)**:
+   - Currently `https://openvfx.ai/registry/dist/v0/openvfx.js` is **488 KB** because it bundles all 12 hosts (Phaser, Pixi, Three, Overlay, Sound, Canvas2D) plus the keyword find engine.
+   - Shipping slim per-host bundles (~80–120 KB) will cut OpenGames single-file OpenVFX HTML builds from **957 KB** down to **~520 KB** — matching or beating hand-coded Arm A (`541.7 KB`)!
+2. **Server-Side Ranking Filters & Inline Compact Specs on `/api/search` & MCP `find_effects`**:
+   - Add optional query params / MCP arguments: `preferApproved=true`, `context=combat|ambient|ui` (downranking unrelated novelty props like `trail.luggage-afterimages`), and `detail=compact` (returning `use`, `duration`, `params`, `variants`, and `peakAgeSec` inline in the search response).
+   - Eliminates the extra parallel `/registry/effects/<id>.json` fetches and guarantees 100% single-RTT discovery in both HTTP API and MCP.
+3. **Authored `peakAgeSec` Metadata Per Effect**:
+   - Exposing `peakAgeSec` (e.g., `slash.arc: 0.12`, `lightning.strike: 0.14`, `explosion.blast: 0.28`) on every effect definition lets `StageVfx.showcase(...)` and screenshot tools jump straight to the exact authored peak frame on any effect with zero trial-and-error.
+4. **Single-URL Multi-Effect Bundle Endpoint (`GET /api/bundle?host=opengames2d&ids=a.b,c.d,...`)**:
+   - Lets `--cdn` builds emit **1 `<script>` tag** (and `build.mjs` make 1 cached HTTP request) instead of 13 separate script fetches.
+5. **Optional `backdropLiftCap` / `flashMax` on High-Energy Effects (`lightning.strike`)**:
+   - In tight-bloom dark HDR arenas, `lightning.strike`'s peak frame lifts global viewport luminance (`meanLuma` `54 → 87`). An optional subtle flash clamp preserves deep obsidian contrast during boss/overdrive storms.

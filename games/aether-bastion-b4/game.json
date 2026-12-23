@@ -1,0 +1,150 @@
+{
+  "id": "aether-bastion-b4",
+  "title": "Aether Bastion",
+  "description": "Defend the glowing Sanctuary Core atop an obsidian bastion with rapid arcane bolts, sweeping blade slashes, phase dashes, and Storm Overdrive lightning.",
+  "genre": "Action Survivor",
+  "genreProfile": "avatar-action",
+  "artStyle": "neon-cyber",
+  "genreId": "action-survivor",
+  "playStyle": "twin-stick-aim",
+  "cameraStyle": "top-down",
+  "setting": "cyberpunk-metro",
+  "loopStyle": "wave-survival",
+  "audioStyle": "synthwave-retro",
+  "physicsModel": "topdown-steering",
+  "playerMode": "solo-campaign",
+  "difficultyCurve": "arcade-steep",
+  "worldGen": "arena-single",
+  "hudStyle": "arcade-marquee",
+  "tone": "arcade-kinetic",
+  "lightingMood": "neon-night",
+  "metaProgression": "meta-currency-shop",
+  "pacing": "brisk-arcade",
+  "controlScheme": "twin-stick-aim",
+  "colorPaletteMood": "style-native",
+  "failStateStyle": "checkpoint-retry",
+  "combatStyle": "projectile-ranged",
+  "aiBehavior": "swarm-flocking",
+  "vfxDensity": "juicy-arcade",
+  "sessionLength": "arcade-10min",
+  "economyModel": "score-multiplier-chain",
+  "narrativeDelivery": "none-pure-arcade",
+  "physicsFeel": "snappy-instant",
+  "cameraJuice": "punched-impact-shake",
+  "progressionCurve": "exponential-power-fantasy",
+  "worldScale": "compact-arena",
+  "soundMix": "punchy-sfx-forward",
+  "uiDensity": "balanced-arcade-bar",
+  "accessibilityPreset": "standard",
+  "proceduralAudioFoley": "sci-fi-laser-synth",
+  "animationStyle": "smooth-60fps",
+  "scoringStructure": "survival-time-waves",
+  "mode": "2d",
+  "preset": "neon-cyber",
+  "musicMood": "synthwave-pulse",
+  "stage": "demo",
+  "quality": "polished",
+  "target": "demo",
+  "howToPlay": [
+    "Move with WASD or Arrow Keys and aim with the mouse (or auto-aim with Space) to fire Arcane Bolts.",
+    "Press Q (or fire at close range) to unleash a sweeping Blade Slash that bypasses Sentinel shields.",
+    "Press Shift to Phase Dash through telegraphed mortar rings with invulnerability frames.",
+    "Press E or Right-Click at 100% Overdrive to call down Storm Lightning and activate a tracking Aegis Shield."
+  ],
+  "controlsHint": [
+    {
+      "action": "Move",
+      "keys": "WASD / Arrow Keys / Left Stick"
+    },
+    {
+      "action": "Aim & Arcane Bolt",
+      "keys": "Mouse + Left Click / Space"
+    },
+    {
+      "action": "Blade Slash",
+      "keys": "Q (or Auto-Cleave Close)"
+    },
+    {
+      "action": "Phase Dash",
+      "keys": "Shift"
+    },
+    {
+      "action": "Storm Overdrive",
+      "keys": "E / Right Click"
+    },
+    {
+      "action": "Pause",
+      "keys": "Escape / P"
+    }
+  ],
+  "controls": [
+    {
+      "action": "Move",
+      "keys": "WASD / Arrow Keys / Left Stick"
+    },
+    {
+      "action": "Aim & Arcane Bolt",
+      "keys": "Mouse + Left Click / Space"
+    },
+    {
+      "action": "Blade Slash",
+      "keys": "Q (or Auto-Cleave Close)"
+    },
+    {
+      "action": "Phase Dash",
+      "keys": "Shift"
+    },
+    {
+      "action": "Storm Overdrive",
+      "keys": "E / Right Click"
+    },
+    {
+      "action": "Pause",
+      "keys": "Escape / P"
+    }
+  ],
+  "inputs": [
+    "keyboard",
+    "mouse",
+    "gamepad",
+    "touch"
+  ],
+  "languages": [
+    "en"
+  ],
+  "dev": {
+    "playQuery": "dev=1&auto=1&bot=1"
+  },
+  "vfx": {
+    "source": "openvfx-api",
+    "runtime": "https://openvfx.ai/registry/dist/v0/openvfx.js",
+    "effects": [
+      "buff.dash-afterimage-streak",
+      "explosion.blast",
+      "heal.aura",
+      "impact.fracture-countdown",
+      "impact.hit-spark",
+      "lightning.strike",
+      "muzzle.pistol-flash",
+      "pickup.coin",
+      "portal.swirl",
+      "shield.bubble",
+      "slash.arc",
+      "text.damage-number"
+    ],
+    "scripts": [
+      "https://openvfx.ai/registry/dist/v0/classic/effects/buff/dash-afterimage-streak.js",
+      "https://openvfx.ai/registry/dist/v0/classic/effects/explosion/blast.js",
+      "https://openvfx.ai/registry/dist/v0/classic/effects/heal/aura.js",
+      "https://openvfx.ai/registry/dist/v0/classic/effects/impact/fracture-countdown.js",
+      "https://openvfx.ai/registry/dist/v0/classic/effects/impact/hit-spark.js",
+      "https://openvfx.ai/registry/dist/v0/classic/effects/lightning/strike.js",
+      "https://openvfx.ai/registry/dist/v0/classic/effects/muzzle/pistol-flash.js",
+      "https://openvfx.ai/registry/dist/v0/classic/effects/pickup/coin.js",
+      "https://openvfx.ai/registry/dist/v0/classic/effects/portal/swirl.js",
+      "https://openvfx.ai/registry/dist/v0/classic/effects/shield/bubble.js",
+      "https://openvfx.ai/registry/dist/v0/classic/effects/slash/arc.js",
+      "https://openvfx.ai/registry/dist/v0/classic/effects/text/damage-number.js"
+    ]
+  }
+}

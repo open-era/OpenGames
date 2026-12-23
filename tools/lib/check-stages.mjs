@@ -298,10 +298,11 @@ export async function checkFuzz(session, relDist, slug, gameId, quick) {
   }
 }
 
-/** Stage 16: `lang=xx` pseudolocale box mode & configured languages verification. */
+/** Stage 16: `lang=xx` pseudolocale box mode, bespoke HUD i18n telemetry & configured languages verification. */
 export async function checkI18n(session, relDist, languages) {
   const codes = Array.from(new Set(['xx', ...(Array.isArray(languages) ? languages : ['en'])]));
   const verified = [];
+  let hudTelemetry = null;
   for (const code of codes) {
     const query = `dev=1&auto=1&bot=1&manual=1&lang=${encodeURIComponent(code)}`;
     const d = await openPage(session, relDist, { query, locale: code === 'xx' ? 'en-US' : code });
@@ -317,12 +318,57 @@ export async function checkI18n(session, relDist, languages) {
       }
       const stats = await d.frameStats();
       assertNonBlank(stats, `i18n(${code})`);
+
+      if (code.toLowerCase() === 'xx') {
+        hudTelemetry = await d.page.evaluate(() => {
+          const hudRoot = document.querySelector('.og-custom-hud');
+          if (!hudRoot || hudRoot.classList.contains('og-hidden') || hudRoot.childNodes.length === 0) {
+            return null;
+          }
+          const walker = document.createTreeWalker(hudRoot, NodeFilter.SHOW_TEXT);
+          let localized = 0;
+          const unlocalized = [];
+          let node;
+          while ((node = walker.nextNode())) {
+            const text = (node.nodeValue || '').trim();
+            if (!text) continue;
+            const parent = node.parentElement;
+            if (!parent) continue;
+            const tag = parent.tagName;
+            if (tag === 'SCRIPT' || tag === 'STYLE') continue;
+            const cs = window.getComputedStyle(parent);
+            if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') continue;
+            const rect = parent.getBoundingClientRect();
+            if (rect.width <= 0 || rect.height <= 0) continue;
+            if (text.includes('□')) {
+              localized += 1;
+            } else if (/\p{L}{2,}/u.test(text) && text !== 'II') {
+              unlocalized.push(text.slice(0, 48));
+            }
+          }
+          const total = localized + unlocalized.length;
+          return {
+            totalTextNodes: total,
+            hudLocalizedRatio: total > 0 ? +(localized / total).toFixed(2) : 1,
+            unlocalizedHudSamples: unlocalized.slice(0, 8),
+          };
+        });
+      }
+
       verified.push(code);
     } finally {
       await d.close();
     }
   }
-  return { languagesVerified: verified };
+  const detail = { languagesVerified: verified };
+  if (hudTelemetry) {
+    detail.hudLocalizedRatio = hudTelemetry.hudLocalizedRatio;
+    detail.unlocalizedHudSamples = hudTelemetry.unlocalizedHudSamples;
+    if (hudTelemetry.totalTextNodes > 0 && hudTelemetry.hudLocalizedRatio < 0.5) {
+      detail.warning = `i18n-hud-coverage: Only ${Math.round(hudTelemetry.hudLocalizedRatio * 100)}% of visible bespoke HUD text nodes localized under ?lang=xx (samples: ${hudTelemetry.unlocalizedHudSamples.slice(0, 3).join(', ')}).`;
+    }
+  }
+  return detail;
 }
 
 export {

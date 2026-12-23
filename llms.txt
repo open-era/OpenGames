@@ -6,7 +6,7 @@ OpenAssets (https://github.com/open-era/OpenAssets) maintains the CC0 1.0 art, m
 
 Search with `node tools/assets.mjs search fox --type model --json`. The CLI uses the hosted catalog unless a local checkout is present. For offline search, run `git clone https://github.com/open-era/OpenAssets.git ../OpenAssets` once from the OpenGames root. Inspect metadata, then use `node tools/assets.mjs fetch <pack/item> --out games/<slug>/assets` for verified downloads.
 
-OpenVFX (https://openvfx.ai/) is built into Stage2D, StageCanvas2D and Stage3D. Call stage.vfx.cue('pickup.coin', { x, y }) between beginFrame and endFrame. Keep @engine/vfx imports in rendering code. Run `node tools/vfx.mjs list` or `node tools/vfx.mjs verify` offline. See https://github.com/open-era/OpenGames/blob/main/docs/OPENVFX.md for examples.
+OpenVFX (https://openvfx.ai/) is integrated into Stage2D, StageCanvas2D and Stage3D via its Website API (https://openvfx.ai/api/search) and MCP server (https://openvfx.ai/mcp, `.mcp.json`). Run `node tools/vfx.mjs bind <slug> "<desc1>" "<desc2>" ...` to bind effects into `game.json` with zero repo bloat, then call `stage.vfx.play(...)` or `stage.vfx.cue(...)` between beginFrame and endFrame. Keep `@engine/vfx` imports in rendering code. See https://github.com/open-era/OpenGames/blob/main/docs/OPENVFX.md.
 
 Ant Games (https://antgames.ai/) lists playable games. Use `node tools/antgames.mjs --json` for public availability and `node tools/antgames.mjs <slug> --json` for a local draft. The command sends no game data. See https://antgames.ai/submit.md.
 

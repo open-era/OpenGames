@@ -6,9 +6,9 @@ For original art and audio, consult [OpenAssets](https://github.com/open-era/Ope
 
 The assets command can also read the hosted catalog directly. Use `--online` to override a local checkout. For [Ant Games](https://antgames.ai/), `node tools/antgames.mjs <slug> --json` checks current listing rules and prints a local draft.
 
-## OpenVFX effects
+## OpenVFX effects (Website API & MCP)
 
-Use the [bundled OpenVFX runtime](docs/OPENVFX.md) on all three stages. After `stage.beginFrame(frame)`, route simulation events to `stage.vfx.cue('pickup.coin', { x, y })` or `stage.vfx.play(id, options)`. The stage owns updates, drawing and disposal. Use `sound: false` when the cartridge already handles those sounds. Run `node tools/vfx.mjs list` and `node tools/vfx.mjs verify` offline or search the [live registry](https://openvfx.ai/) with `node tools/vfx.mjs search <words>`.
+Use [OpenVFX](https://openvfx.ai/) ([guide](docs/OPENVFX.md), [1-screen API ref](docs/QUICKREF.md), [A/B benchmark](docs/OPENVFX-AB-BENCHMARK.md)) on all three stages via its **Website API** (`https://openvfx.ai/api/search`) or **MCP server** (`https://openvfx.ai/mcp`, `.mcp.json`) — never vendor large effect trees into git. In Turn 1, read `docs/QUICKREF.md` + `docs/OPENVFX.md` and run ONE batch bind: `node tools/vfx.mjs bind <slug> --replace "<desc1>" "<desc2>" ...` (writes a compact URL manifest into `game.json`, prints `use`/`params`/`variants`, and deduplicates the runtime in `build.mjs`). Play via `stage.vfx.play`/`cue`/`sequence`/`compose`, track sustained auras with `handle.moveTo`, and showcase gallery VFX via `stage.vfx.showcase(items, frame.time)`. Use `sound: false` when `onAudio` handles SFX.
 
 OpenGames is a zero-server 2D & 3D TypeScript browser game engine (`@engine`, `@engine/2d`, `@engine/3d`, `@engine/vfx`) and studio toolchain. Games live in `games/<slug>/` and verify locally via `node tools/*.mjs`. Canonical prompt format:
 `create <game> with <style> — <gameplay> — to <prototype|polished|flagship> quality, to <demo|production>`

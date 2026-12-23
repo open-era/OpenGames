@@ -1,0 +1,87 @@
+{
+  "id": "aether-bastion-a",
+  "title": "Aether Bastion",
+  "description": "Defend the glowing Sanctuary Core inside a neon-arcane runestone arena against escalating swarms, shielded sentinels, mortar brutes, and the Storm Warden boss.",
+  "genre": "Action Survivor",
+  "genreProfile": "avatar-action",
+  "artStyle": "neon-cyber",
+  "genreId": "action-survivor",
+  "playStyle": "twin-stick-aim",
+  "cameraStyle": "top-down",
+  "setting": "cyberpunk-metro",
+  "loopStyle": "wave-survival",
+  "audioStyle": "synthwave-retro",
+  "physicsModel": "topdown-steering",
+  "playerMode": "solo-campaign",
+  "difficultyCurve": "arcade-steep",
+  "worldGen": "arena-single",
+  "hudStyle": "arcade-marquee",
+  "tone": "arcade-kinetic",
+  "lightingMood": "neon-night",
+  "metaProgression": "meta-currency-shop",
+  "pacing": "brisk-arcade",
+  "controlScheme": "twin-stick-aim",
+  "colorPaletteMood": "style-native",
+  "failStateStyle": "checkpoint-retry",
+  "combatStyle": "projectile-ranged",
+  "aiBehavior": "swarm-flocking",
+  "vfxDensity": "juicy-arcade",
+  "sessionLength": "arcade-10min",
+  "economyModel": "score-multiplier-chain",
+  "narrativeDelivery": "none-pure-arcade",
+  "physicsFeel": "snappy-instant",
+  "cameraJuice": "punched-impact-shake",
+  "progressionCurve": "exponential-power-fantasy",
+  "worldScale": "compact-arena",
+  "soundMix": "punchy-sfx-forward",
+  "uiDensity": "balanced-arcade-bar",
+  "accessibilityPreset": "standard",
+  "proceduralAudioFoley": "sci-fi-laser-synth",
+  "animationStyle": "smooth-60fps",
+  "scoringStructure": "survival-time-waves",
+  "mode": "2d",
+  "preset": "neon-cyber",
+  "musicMood": "synthwave-pulse",
+  "stage": "demo",
+  "quality": "polished",
+  "target": "demo",
+  "howToPlay": [
+    "Move with WASD/Arrows and aim arcane bolts with the mouse or Space; enemies within blade range trigger a sweeping melee slash.",
+    "Watch for >= 0.55s crimson warning telegraphs and press Shift to Phase Dash with brief invulnerability frames.",
+    "Collect Crystal Shards to charge Overdrive, then press E or Right-Click to unleash chain lightning and an Aegis Shield pulse."
+  ],
+  "controls": [
+    {
+      "action": "Move",
+      "keys": "WASD / Arrows / Left Stick"
+    },
+    {
+      "action": "Arcane Bolt & Blade Slash",
+      "keys": "Mouse + Left Click / Space / F"
+    },
+    {
+      "action": "Phase Dash (i-frames)",
+      "keys": "Shift / Gamepad A"
+    },
+    {
+      "action": "Overdrive Lightning & Shield",
+      "keys": "E / Right-Click / Gamepad B"
+    },
+    {
+      "action": "Pause",
+      "keys": "Escape / P"
+    }
+  ],
+  "inputs": [
+    "keyboard",
+    "mouse",
+    "gamepad",
+    "touch"
+  ],
+  "languages": [
+    "en"
+  ],
+  "dev": {
+    "playQuery": "dev=1&auto=1&bot=1"
+  }
+}

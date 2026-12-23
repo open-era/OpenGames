@@ -139,3 +139,182 @@ test('legacy particle calls use OpenVFX without double stepping or leaking acros
   particles.beginFrame(frame(0.71, { runId: 2 }));
   assert.equal(particles.activeCount, 0);
 });
+
+test('StageVfx.showcase keeps one-shot and sustained gallery VFX alive at capture time and honors peakAgeSec', () => {
+  const recorded: { effect: string | { id: string }; offset?: number }[] = [];
+  const customEffect = { ...EFFECTS[0]!, id: 'custom.peak-test', duration: 1.0, peakAgeSec: 0.42 };
+  const fx = new StageVfx(options => {
+    const host = createOpenGamesBridge(options, o => createVfx({ ...o, yDown: true, sceneImage: true }));
+    const origPlay = host.play.bind(host);
+    return Object.assign(host, {
+      play(eff: Parameters<typeof host.play>[0], o?: Parameters<typeof host.play>[1]) {
+        recorded.push({ effect: eff, offset: o?.offset });
+        return origPlay(eff, o);
+      },
+      draw() {},
+    });
+  }, { artStyle: 'pixel-16bit' }, { extraEffects: [customEffect] });
+
+  const items = [
+    { effect: 'slash.arc', x: 100, y: 120, period: 0.4 },
+    { effect: 'shield.bubble', x: 200, y: 120, sustained: true },
+    { effect: 'custom.peak-test', x: 300, y: 120 },
+  ];
+  fx.beginFrame(frame(0));
+  fx.showcase(items, 0);
+  assert.equal(fx.active, 3);
+  const peakCall = recorded.find(r => r.effect === 'custom.peak-test');
+  assert.equal(peakCall?.offset, 0.42);
+  fx.beginFrame(frame(0.5));
+  fx.showcase(items, 0.5);
+  assert.ok(fx.active >= 3);
+  fx.dispose();
+});
+
+test('StageVfx.track starts, follows moveTo, stops, and clears across restarts and reduced motion', () => {
+  const moves: { x: number; y: number; z: number | undefined }[] = [];
+  let plays = 0;
+  let stops = 0;
+  const fx = new StageVfx(options => {
+    const host = createOpenGamesBridge(options, o => createVfx({ ...o, yDown: true, sceneImage: true }));
+    const origPlay = host.play.bind(host);
+    return Object.assign(host, {
+      play(eff: Parameters<typeof host.play>[0], o?: Parameters<typeof host.play>[1]) {
+        plays++;
+        const h = origPlay(eff, o);
+        const origMoveTo = h.moveTo.bind(h);
+        const origStop = h.stop.bind(h);
+        return {
+          get id() { return h.id; },
+          get alive() { return h.alive; },
+          stop() { stops++; origStop(); },
+          kill: () => h.kill(),
+          moveTo(x: number, y: number, z?: number) { moves.push({ x, y, z }); origMoveTo(x, y, z); },
+          aim: (x: number, y: number, z?: number) => h.aim(x, y, z),
+          set: (n: string, v: number) => h.set(n, v),
+          style: (c: Parameters<typeof h.style>[0]) => h.style(c),
+        };
+      },
+      draw() {},
+    });
+  }, { artStyle: 'neon-cyber' });
+
+  fx.beginFrame(frame(0));
+  const h1 = fx.track('player-shield', 'shield.bubble', 10, 20, true, { z: 3, scale: 0.9 });
+  assert.ok(h1?.alive);
+  assert.equal(plays, 1);
+  assert.equal(moves.length, 0);
+
+  fx.beginFrame(frame(0.05));
+  const h2 = fx.track('player-shield', 'shield.bubble', 42, 58, true, { z: 5 });
+  assert.equal(h2, h1);
+  assert.equal(plays, 1);
+  assert.deepEqual(moves, [{ x: 42, y: 58, z: 5 }]);
+
+  fx.beginFrame(frame(0.1));
+  const stopped = fx.track('player-shield', 'shield.bubble', 42, 58, false);
+  assert.equal(stopped, null);
+  assert.equal(stops, 1);
+  // Idempotent when already stopped.
+  assert.equal(fx.track('player-shield', 'shield.bubble', 42, 58, false), null);
+  assert.equal(stops, 1);
+
+  // Re-activating starts a new handle; run restart clears it cleanly.
+  fx.beginFrame(frame(0.15));
+  const h3 = fx.track('player-shield', 'shield.bubble', 80, 90, true);
+  assert.ok(h3?.alive);
+  assert.notEqual(h3, h1);
+  assert.equal(plays, 2);
+
+  fx.beginFrame(frame(0.15, { runId: 2 }));
+  assert.equal(h3.alive, false);
+  const h4 = fx.track('player-shield', 'shield.bubble', 12, 16, true);
+  assert.ok(h4?.alive);
+  assert.equal(plays, 3);
+
+  // Reduced-motion rebuild also clears tracked state so tracking re-spawns cleanly.
+  fx.beginFrame(frame(0.2, { runId: 2, reducedMotion: true }));
+  assert.equal(h4.alive, false);
+  const h5 = fx.track('player-shield', 'shield.bubble', 14, 18, true);
+  assert.ok(h5?.alive);
+  assert.equal(plays, 4);
+  fx.dispose();
+});
+
+test('StageVfx.popup throttles per targetKey, staggers overlapping popups, clamps minY, and falls back cleanly', () => {
+  const calls: { effect: string | { id: string }; x?: number; y?: number; text?: string }[] = [];
+  const makeFx = (opts: StageVfxOptions = {}) => new StageVfx(options => {
+    const host = createOpenGamesBridge(options, o => createVfx({ ...o, yDown: true, sceneImage: true }));
+    const origPlay = host.play.bind(host);
+    return Object.assign(host, {
+      play(eff: Parameters<typeof host.play>[0], o?: Parameters<typeof host.play>[1]) {
+        calls.push({ effect: eff, x: o?.x, y: o?.y, text: o?.text });
+        return origPlay(eff, o);
+      },
+      draw() {},
+    });
+  }, { artStyle: 'neon-cyber' }, opts);
+
+  const fx = makeFx();
+  fx.beginFrame(frame(1.0));
+  const p1 = fx.popup('-25', 100, 100, { targetKey: 'enemy-1' });
+  assert.ok(p1?.alive);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0]!.effect, 'pickup.coin');
+  assert.equal(calls[0]!.text, '-25');
+  assert.equal(calls[0]!.x, 100);
+  assert.equal(calls[0]!.y, 100);
+
+  // Same targetKey within default 0.11s throttle is dropped.
+  fx.beginFrame(frame(1.05));
+  assert.equal(fx.popup('-25', 100, 100, { targetKey: 'enemy-1' }), null);
+  assert.equal(calls.length, 1);
+
+  // Different targetKey at same location succeeds and staggers away from p1.
+  const p2 = fx.popup('-40', 100, 100, { targetKey: 'enemy-2' });
+  assert.ok(p2?.alive);
+  assert.equal(calls.length, 2);
+  const d12 = Math.hypot((calls[1]!.x ?? 0) - 100, (calls[1]!.y ?? 0) - 100);
+  assert.ok(d12 > 10, `expected staggered distance > 10, got ${d12}`);
+
+  // After throttle window (0.11s), enemy-1 succeeds and staggers away from both p1 and p2.
+  fx.beginFrame(frame(1.12));
+  const p3 = fx.popup('+100', 100, 100, { targetKey: 'enemy-1' });
+  assert.ok(p3?.alive);
+  assert.equal(calls.length, 3);
+  const d13 = Math.hypot((calls[2]!.x ?? 0) - 100, (calls[2]!.y ?? 0) - 100);
+  const d23 = Math.hypot((calls[2]!.x ?? 0) - (calls[1]!.x ?? 0), (calls[2]!.y ?? 0) - (calls[1]!.y ?? 0));
+  assert.ok(d13 > 10 && d23 > 10, `expected p3 distinct from p1/p2, got d13=${d13}, d23=${d23}`);
+
+  // Clamps y to minY while still staggering horizontally.
+  const p4 = fx.popup('CRIT!', 240, 20, { minY: 64 });
+  const p5 = fx.popup('CRIT!', 240, 20, { minY: 64 });
+  assert.ok(p4?.alive && p5?.alive);
+  assert.equal(calls[3]!.y, 64);
+  assert.ok((calls[4]!.y ?? 0) >= 64);
+  assert.notEqual(calls[4]!.x, calls[3]!.x);
+
+  // After > 0.45s anti-overlap window expires, popup lands cleanly at origin again.
+  fx.beginFrame(frame(2.0));
+  const p6 = fx.popup('-10', 100, 100, { targetKey: 'enemy-1' });
+  assert.ok(p6?.alive);
+  assert.equal(calls[5]!.x, 100);
+  assert.equal(calls[5]!.y, 100);
+
+  // Run restart clears throttle & recent popup history.
+  fx.beginFrame(frame(2.02, { runId: 2 }));
+  const p7 = fx.popup('-10', 100, 100, { targetKey: 'enemy-1' });
+  assert.ok(p7?.alive);
+  assert.equal(calls[6]!.x, 100);
+  assert.equal(calls[6]!.y, 100);
+  fx.dispose();
+
+  // Automatically prefers 'text.damage-number' when installed.
+  calls.length = 0;
+  const dmgDef = { ...EFFECTS[0]!, id: 'text.damage-number' };
+  const fxDmg = makeFx({ extraEffects: [dmgDef] });
+  fxDmg.beginFrame(frame(0));
+  assert.ok(fxDmg.popup('-99', 50, 60)?.alive);
+  assert.equal(calls[0]!.effect, 'text.damage-number');
+  fxDmg.dispose();
+});

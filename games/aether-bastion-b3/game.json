@@ -1,0 +1,123 @@
+{
+  "id": "aether-bastion-b3",
+  "title": "Aether Bastion",
+  "description": "Pilot an articulated Arcane Vanguard defending the Sanctuary Core on a suspended runestone citadel against escalating neon-arcane waves and Storm Warden bosses.",
+  "genre": "Action Survivor",
+  "genreProfile": "avatar-action",
+  "artStyle": "neon-cyber",
+  "genreId": "action-survivor",
+  "playStyle": "twin-stick-aim",
+  "cameraStyle": "top-down",
+  "setting": "cyberpunk-metro",
+  "loopStyle": "wave-survival",
+  "audioStyle": "synthwave-retro",
+  "physicsModel": "topdown-steering",
+  "playerMode": "solo-campaign",
+  "difficultyCurve": "arcade-steep",
+  "worldGen": "arena-single",
+  "hudStyle": "arcade-marquee",
+  "tone": "arcade-kinetic",
+  "lightingMood": "neon-night",
+  "metaProgression": "meta-currency-shop",
+  "pacing": "brisk-arcade",
+  "controlScheme": "twin-stick-aim",
+  "colorPaletteMood": "style-native",
+  "failStateStyle": "checkpoint-retry",
+  "combatStyle": "projectile-ranged",
+  "aiBehavior": "swarm-flocking",
+  "vfxDensity": "juicy-arcade",
+  "sessionLength": "arcade-10min",
+  "economyModel": "score-multiplier-chain",
+  "narrativeDelivery": "none-pure-arcade",
+  "physicsFeel": "snappy-instant",
+  "cameraJuice": "punched-impact-shake",
+  "progressionCurve": "exponential-power-fantasy",
+  "worldScale": "compact-arena",
+  "soundMix": "punchy-sfx-forward",
+  "uiDensity": "balanced-arcade-bar",
+  "accessibilityPreset": "standard",
+  "proceduralAudioFoley": "sci-fi-laser-synth",
+  "animationStyle": "smooth-60fps",
+  "scoringStructure": "survival-time-waves",
+  "mode": "2d",
+  "preset": "neon-cyber",
+  "musicMood": "synthwave-pulse",
+  "stage": "demo",
+  "quality": "polished",
+  "target": "demo",
+  "howToPlay": [
+    "Defend the Sanctuary Core: move with WASD/Arrows and fire Arcane Bolts with Mouse/Space.",
+    "Press Q (or fire up close) to unleash a Blade Slash that shatters Shielded Sentinels.",
+    "Phase Dash (Shift) through orange warning rings and trigger Overdrive (E / Right-Click) for Aegis Shield + Chain Lightning."
+  ],
+  "controls": [
+    {
+      "action": "Move",
+      "keys": "WASD / Arrows / Left Stick"
+    },
+    {
+      "action": "Aim & Arcane Bolt",
+      "keys": "Mouse + Left Click / Space"
+    },
+    {
+      "action": "Blade Slash",
+      "keys": "Q / F / Close-Range Fire"
+    },
+    {
+      "action": "Phase Dash (i-frames)",
+      "keys": "Shift / Gamepad A"
+    },
+    {
+      "action": "Overdrive (Shield + Storm)",
+      "keys": "E / Right-Click / Gamepad B"
+    },
+    {
+      "action": "Pause",
+      "keys": "Escape / P"
+    }
+  ],
+  "inputs": [
+    "keyboard",
+    "mouse",
+    "gamepad",
+    "touch"
+  ],
+  "languages": [
+    "en"
+  ],
+  "dev": {
+    "playQuery": "dev=1&auto=1&bot=1"
+  },
+  "vfx": {
+    "source": "openvfx-api",
+    "runtime": "https://openvfx.ai/registry/dist/v0/openvfx.js",
+    "effects": [
+      "buff.dash-afterimage-streak",
+      "explosion.blast",
+      "heal.aura",
+      "impact.fracture-countdown",
+      "impact.hit-spark",
+      "lightning.strike",
+      "muzzle.pistol-flash",
+      "pickup.coin",
+      "portal.swirl",
+      "shield.bubble",
+      "slash.arc",
+      "text.damage-number"
+    ],
+    "scripts": [
+      "https://openvfx.ai/registry/dist/v0/classic/effects/buff/dash-afterimage-streak.js",
+      "https://openvfx.ai/registry/dist/v0/classic/effects/explosion/blast.js",
+      "https://openvfx.ai/registry/dist/v0/classic/effects/heal/aura.js",
+      "https://openvfx.ai/registry/dist/v0/classic/effects/impact/fracture-countdown.js",
+      "https://openvfx.ai/registry/dist/v0/classic/effects/impact/hit-spark.js",
+      "https://openvfx.ai/registry/dist/v0/classic/effects/lightning/strike.js",
+      "https://openvfx.ai/registry/dist/v0/classic/effects/muzzle/pistol-flash.js",
+      "https://openvfx.ai/registry/dist/v0/classic/effects/pickup/coin.js",
+      "https://openvfx.ai/registry/dist/v0/classic/effects/portal/swirl.js",
+      "https://openvfx.ai/registry/dist/v0/classic/effects/shield/bubble.js",
+      "https://openvfx.ai/registry/dist/v0/classic/effects/slash/arc.js",
+      "https://openvfx.ai/registry/dist/v0/classic/effects/text/damage-number.js"
+    ]
+  }
+}

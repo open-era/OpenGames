@@ -24,6 +24,11 @@ import {
 } from './lib/cli.mjs';
 import { MIME_TYPES } from './lib/static-server.mjs';
 import { buildCatalog } from './catalog.mjs';
+import {
+  buildOpenVfxScriptsHtml,
+  hasRemoteOpenVfx,
+  openvfxGlobalShimPlugin,
+} from './lib/build-openvfx.mjs';
 
 function escapeHtml(str) {
   return String(str ?? '')
@@ -164,7 +169,7 @@ function defaultHtmlShell(title) {
 /**
  * Build `games/<slug>` into `dist/index.html` (or custom `opts.out`).
  * @param {string} slug
- * @param {{ dev?: boolean, split?: boolean, out?: string, updateCatalog?: boolean }} [opts]
+ * @param {{ dev?: boolean, split?: boolean, cdn?: boolean, preferSlimRuntime?: boolean, out?: string, updateCatalog?: boolean, vfxCacheDir?: string, vfxFetchImpl?: typeof fetch }} [opts]
  */
 export async function buildGame(slug, opts = {}) {
   const gamesDir = opts.gamesDir ? path.resolve(ROOT, String(opts.gamesDir)) : GAMES_DIR;
@@ -194,6 +199,7 @@ export async function buildGame(slug, opts = {}) {
     '.woff2': assetMode, '.woff': assetMode, '.ttf': assetMode, '.avif': assetMode,
   };
 
+  const hasRemoteVfx = hasRemoteOpenVfx(meta);
   fs.mkdirSync(outDir, { recursive: true });
   const esRes = await esbuild.build({
     entryPoints: [entryFile],
@@ -204,10 +210,11 @@ export async function buildGame(slug, opts = {}) {
     minify: !dev,
     sourcemap: false,
     legalComments: 'none',
-    // Preserve the engine and the bundled OpenVFX MIT notice in both export modes.
+    // Preserve the engine and OpenVFX license notice in both export modes.
     banner: { js: `/*! Copyright (c) 2026 OpenGames Contributors\n${fs.readFileSync(path.join(ROOT, 'engine/vfx/LICENSE'), 'utf8').trim()}\n*/` },
     tsconfig: path.join(ROOT, 'tsconfig.base.json'),
     nodePaths: [path.join(ROOT, 'node_modules')],
+    plugins: hasRemoteVfx ? [openvfxGlobalShimPlugin()] : [],
     outdir: outDir,
     entryNames: 'bundle',
     assetNames: 'assets/[name]-[hash]',
@@ -265,8 +272,14 @@ export async function buildGame(slug, opts = {}) {
       : `${headInjections.join('\n')}\n${html}`;
   }
 
+  const vfxBundle = await buildOpenVfxScriptsHtml(meta, {
+    cdn: Boolean(opts.cdn),
+    preferSlimRuntime: Boolean(opts.preferSlimRuntime),
+    vfxCacheDir: opts.vfxCacheDir,
+    vfxFetchImpl: opts.vfxFetchImpl,
+  });
   const scriptTag = split ? '<script src="./bundle.js"></script>' : `<script>\n${safeInlineJs}\n</script>`;
-  const bodyInjection = [blocksHtml, scriptTag].filter(Boolean).join('\n');
+  const bodyInjection = [blocksHtml, vfxBundle.html, scriptTag].filter(Boolean).join('\n');
   html = html.includes('</body>')
     ? html.replace('</body>', () => `${bodyInjection}\n</body>`)
     : `${html}\n${bodyInjection}`;
@@ -305,7 +318,13 @@ async function main() {
       const slugs = listGames();
       const builds = [];
       for (const s of slugs) {
-        builds.push(await buildGame(s, { dev: Boolean(args.dev), split: Boolean(args.split), updateCatalog: false }));
+        builds.push(await buildGame(s, {
+          dev: Boolean(args.dev),
+          split: Boolean(args.split),
+          cdn: Boolean(args.cdn),
+          preferSlimRuntime: Boolean(args.slim),
+          updateCatalog: false,
+        }));
       }
       try { buildCatalog({ write: true }); } catch { /* ignore */ }
       emitResult({ count: builds.length, builds }, isJson, (d) =>
@@ -315,6 +334,8 @@ async function main() {
     const res = await buildGame(args._[0], {
       dev: Boolean(args.dev),
       split: Boolean(args.split),
+      cdn: Boolean(args.cdn),
+      preferSlimRuntime: Boolean(args.slim),
       out: typeof args.out === 'string' ? args.out : undefined,
     });
     emitResult(res, isJson, (d) => `[build] ${d.slug} -> ${d.outFile} (${d.kb} KB, ${d.gzipKb} KB gzip)`);
