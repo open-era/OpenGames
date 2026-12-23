@@ -18,7 +18,8 @@ Controlled A/B experiments comparing **manual hand-coded VFX (Arm A, run once)**
 | **B3** *(+approved rerank, overlap)* | `REJECT` *(11/12)* | **8.25 / 10** | 8.5 | 8.8 | 8.1 | 7.6 | 20/20 | 2,835,657 | 173.5K / 2.57M / 89.6K | 878,818 | 1,320 s (22.0m) | 26 / 54 | 2,873 (1,110) |
 | **B4** *(+`QUICKREF`, handle track)* | `REJECT` *(11/12)* | **7.65 / 10** | 7.4 | 8.7 | 7.8 | 6.7 | 20/20 | 2,454,002 | 155.1K / 2.22M / 78.4K | 769,169 | 931 s (15.5m) | 24 / 50 | 3,266 (1,369) |
 | **B5 *(Optimal OpenVFX)*** | **`APPROVE` (12/12!)** | **8.55 / 10** | **8.7** | **8.8** | **8.1** | **8.6** | **20/20 (59 FPS)** | **1,611,901** | **144.2K / 1.39M / 73.4K** | **650,786** | **825 s (13.8m)** | **16 / 45** | **3,158 (1,343)** |
-| **B5 vs. Arm A** | **`APPROVE` vs `REJECT`** | **+2.97 pts (+53%)** | **+3.9 pts (+81%)** | **+3.6 pts (+69%)** | **+2.8 pts (+53%)** | **+1.6 pts (+23%)** | **PASS (0 restarts)** | **-62.3% tokens** | **-36% / -65% / -29%** | **-42.6% cost** | **-40.9% time** | **-48.4% turns** | **-25.7% LOC** |
+| **B6 *(Next-Gen Stack)*** | **`APPROVE` (12/12!)** | **8.68 / 10** *(record!)* | **8.8** | **8.9** | **8.7** | **8.3** | **20/20** | **1,947,172** | **152.1K / 1.71M / 80.6K** | **726,639** | **940 s (15.7m)** | **18 / 45** | **3,231 (1,235)** |
+| **Best B vs. Arm A** | **`APPROVE` vs `REJECT`** | **+3.23 pts (+59%)** | **+3.9 (+81%)** | **+3.8 (+75%)** | **+4.2 (+93%)** | **+1.6 (+23%)** | **PASS** | **-62.3% (B5)** | **-36% / -65% / -29%** | **-42.6% (B5)** | **-40.9% (B5)** | **-48.4% turns** | **-36.2% Render (B6)** |
 
 *Note on Arm A quality scores: Arm A was graded blind in each head-to-head pair (scoring 7.63 vs B1, 6.53 vs B2, 6.33 vs B3, 6.13 vs B4, and 5.58 vs B5; mean **6.42/10**). In the direct A vs B5 blind audit, B5 scored **8.55/10 (`APPROVE`, 12/12)** vs A's **5.58/10 (`REJECT`, 9/12)**.*
 
@@ -37,7 +38,8 @@ Controlled A/B experiments comparing **manual hand-coded VFX (Arm A, run once)**
    - Added **1-screen `docs/QUICKREF.md`** covering OpenGames core signatures + **Rule #6 (`handle.moveTo` tracking for sustained character auras like `shield.bubble` and `heal.aura`)**.
 4. **B4 → B5 (-34% tokens, -15% cost, -11% time, `12/12 APPROVE` at 8.55/10)**:
    - Fixed the **root-cause `?scene=gallery` timing bug**: `tools/gallery.mjs` previously stepped `0.5s` in a single jump, causing short-lived OpenVFX effects (`slash.arc` 0.42s, `lightning.strike`) to die and respawn at invisible `age = 0.000s` right at capture time. Switching `gallery.mjs` to 15 smooth substeps + `StageVfx.showcase()` pre-rolling after large jumps (with non-overlapping cadence for `text.*` popups) made all **15/15 gallery pedestals** crisp and bright on Pass 1.
-   - Perfected every signature in `docs/QUICKREF.md` (`ToneOptions.duration`, 3-arg `onAudio`, `ActionBinding`, `setPaletteOverrides`), cutting B5 to just **16 turns** and **7 `read_file` calls** total!
+5. **B5 → B6 (New All-Time Quality Record: `8.68 / 10`, `12/12 APPROVE`, `hudLocalizedRatio: 1.0`, `1,310` busy unique colors, `-36.2%` Render LOC)**:
+   - Exercised `new-game.mjs --clean --vfx-queries` (single-command Turn-1 scaffold + bind + prewarm), `stage.vfx.track(...)`, `stage.vfx.popup(...)`, and `meta.titleLayout: 'top-crest'` — pushing UI/HUD & Title from **8.1 → 8.7** (+4.2 over A), VFX Craft to **8.8**, Actor & World Craft to **8.9**, and cutting Render LOC to **1,235** (-36.2% vs Arm A's 1,935).
 
 ---
 
