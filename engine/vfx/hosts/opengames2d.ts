@@ -138,6 +138,14 @@ export interface OpenGamesBridge {
 const clamp01 = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : x);
 /** Seconds of game time a zoom punch takes to settle. */
 const ZOOM_SETTLE = 0.25;
+/** Minimum seconds between OpenVFX-driven hitstops when `feel: true`. */
+const FEEL_HITSTOP_COOLDOWN_SEC = 0.35;
+/** Maximum single OpenVFX-driven hitstop duration in milliseconds when `feel: true`. */
+const FEEL_MAX_HITSTOP_MS = 32;
+/** Window in seconds within which consecutive OpenVFX shakes are dampened. */
+const FEEL_SHAKE_RAPID_WINDOW_SEC = 0.08;
+/** Multiplier applied to rapid consecutive OpenVFX shakes within the dampening window. */
+const FEEL_SHAKE_RAPID_DAMP = 0.35;
 
 /**
  * The clock, feel, sound and option handling every OpenGames host shares. `make` builds a player for the given
@@ -160,6 +168,8 @@ export function createOpenGamesBridge(
   let started = false;
   let punch = 0;
   let punchAt = 0;
+  let lastHitstopAt = -Infinity;
+  let lastShakeAt = -Infinity;
 
   const voice = (): Synth => {
     if (!synth) {
@@ -196,17 +206,24 @@ export function createOpenGamesBridge(
     },
     feel(e: FeelEvent): void {
       if (feelOn && juice) {
+        const now = vfx.time;
         if (e.shake > 0) {
-          juice.shake(e.shake);
+          const damp = now - lastShakeAt < FEEL_SHAKE_RAPID_WINDOW_SEC ? FEEL_SHAKE_RAPID_DAMP : 1;
+          juice.shake(e.shake * damp);
+          lastShakeAt = now;
           stats.shakes += 1;
         }
         if (e.hitstop > 0) {
-          juice.hitstop(e.hitstop);
-          stats.hitstopMs += e.hitstop;
+          if (now - lastHitstopAt >= FEEL_HITSTOP_COOLDOWN_SEC) {
+            const cappedMs = Math.min(e.hitstop, FEEL_MAX_HITSTOP_MS);
+            juice.hitstop(cappedMs);
+            lastHitstopAt = now;
+            stats.hitstopMs += cappedMs;
+          }
         }
         if (e.zoom > 0) {
           punch = Math.max(punch * zoomEnvelope(), e.zoom);
-          punchAt = vfx.time;
+          punchAt = now;
         }
       }
       on?.feel?.(e);
@@ -232,6 +249,8 @@ export function createOpenGamesBridge(
   const clear = (): void => {
     for (const g of groups) g.kill();
     groups.clear();
+    lastHitstopAt = -Infinity;
+    lastShakeAt = -Infinity;
     vfx.clear();
   };
 

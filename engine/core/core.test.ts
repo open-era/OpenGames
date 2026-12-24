@@ -172,16 +172,48 @@ test('Pool, EventQueue, SpatialHash2D/3D, ContentRegistry, SaveStore, and Juice'
   const punchyMag = Math.hypot(punchyJuice.getShakeOffset().x, punchyJuice.getShakeOffset().y);
   assert.ok(softMag > 0 && punchyMag > softMag * 1.5, `Expected punchy shake (${punchyMag}) > soft (${softMag})`);
 
-  // hitstopScale scaling & [0.25, 2.0] clamping
+  // hitstopScale scaling, [0.25, 2.0] clamping, decoupling from shake scale, maxHitstopMs cap & cooldown
   const shortStop = createJuice({ hitstopScale: 0.1 }); // clamped to 0.25 -> 100ms becomes 25ms
   shortStop.hitstop(100);
   assert.equal(shortStop.consumeHitstop(0.03), true);
   assert.equal(shortStop.consumeHitstop(0.01), false);
-  const longStop = createJuice({ hitstopScale: 5.0 }); // clamped to 2.0 -> 50ms becomes 100ms
-  longStop.hitstop(50);
-  assert.equal(longStop.consumeHitstop(0.06), true);
-  assert.equal(longStop.consumeHitstop(0.05), true);
-  assert.equal(longStop.consumeHitstop(0.01), false);
+
+  const cappedStop = createJuice({ hitstopScale: 5.0, scale: 2.0 }); // hitstopScale clamped to 2.0, decoupled from scale, capped at 55ms
+  cappedStop.hitstop(50); // 50 * 2.0 = 100ms -> capped to 55ms
+  assert.equal(cappedStop.consumeHitstop(0.04), true); // 15ms left
+  assert.equal(cappedStop.consumeHitstop(0.02), true); // 0ms left
+  assert.equal(cappedStop.consumeHitstop(0.01), false);
+  // Rapid repeat within 0.28s cooldown is ignored
+  cappedStop.stepVisuals(0.1);
+  cappedStop.hitstop(40);
+  assert.equal(cappedStop.consumeHitstop(0.016), false);
+  // After >= 0.28s visualTimeSec, hitstop fires again
+  cappedStop.stepVisuals(0.2);
+  cappedStop.hitstop(40);
+  assert.equal(cappedStop.consumeHitstop(0.016), true);
+  // reset() clears cooldown immediately
+  cappedStop.reset();
+  cappedStop.hitstop(30);
+  assert.equal(cappedStop.consumeHitstop(0.016), true);
+
+  // Explicit maxHitstopMs override & hitstop decoupled from scale
+  const highScaleJuice = createJuice({ scale: 2.0, hitstopScale: 1.0, maxHitstopMs: 120 });
+  highScaleJuice.hitstop(30); // stays 30ms despite scale: 2.0
+  assert.equal(highScaleJuice.consumeHitstop(0.035), true);
+  assert.equal(highScaleJuice.consumeHitstop(0.01), false);
+
+  // Soft-capped additive trauma, getTrauma(), faster decay (2.6/s), and scale: 0 honored
+  const softTrauma = createJuice({ seed: 7 });
+  softTrauma.shake(0.5);
+  assert.equal(softTrauma.getTrauma?.(), 0.5);
+  softTrauma.shake(0.5); // 0.5 + 0.5 * (1 - 0.5 * 0.55) = 0.8625 < 1.0
+  assert.ok((softTrauma.getTrauma?.() ?? 0) > 0.85 && (softTrauma.getTrauma?.() ?? 0) < 0.88);
+  softTrauma.stepVisuals(0.2); // decays by 2.6 * 0.2 = 0.52 -> ~0.3425
+  assert.ok((softTrauma.getTrauma?.() ?? 1) < 0.4);
+  const zeroScaleJuice = createJuice({ seed: 7, scale: 0 });
+  zeroScaleJuice.shake(1);
+  zeroScaleJuice.stepVisuals(0.016);
+  assert.deepEqual(zeroScaleJuice.getShakeOffset(), { x: 0, y: 0, angle: 0 });
 });
 
 test('buildTextSnapshot produces 24x12 asciiMinimap, priority tokens, and warnings', () => {

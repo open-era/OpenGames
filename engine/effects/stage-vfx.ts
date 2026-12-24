@@ -123,6 +123,7 @@ export class StageVfx {
     this.options = {
       paths: false,
       matterSheets: false,
+      feel: false,
       ...rest,
       theme: rest.theme ?? defaultVfxTheme(meta),
       effects: rest.effects ?? EFFECTS,
@@ -176,15 +177,69 @@ export class StageVfx {
   private get current(): StageVfxHost {
     if (!this.host) {
       const frame = this.frame;
+      const defaultSound = frame
+        ? Boolean(frame.audio)
+        : typeof (globalThis as { AudioContext?: unknown }).AudioContext !== 'undefined';
       this.host = this.mount({
         ...this.options,
         effects: this.resolveEffects(),
         seed: this.options.seed ?? frame?.seed,
-        sound: this.options.sound ?? Boolean(frame?.audio),
+        sound: this.options.sound ?? defaultSound,
       });
       if (frame) this.update(this.host, frame);
     }
     return this.host;
+  }
+
+  /**
+   * Mount the host if needed, briefly instantiate each bound effect silently off-screen at age ~0.15s,
+   * draw once so WebGL compiles all effect shaders upfront during boot/warmup, then clear active instances
+   * while keeping the mounted host and compiled shader pools intact.
+   * 100% safe when called before `beginFrame` or without canvas/audio.
+   */
+  prewarm(): void {
+    try {
+      const host = this.current;
+      const effects = this.resolveEffects();
+      if (effects.length === 0) return;
+      const hasDom = typeof document !== 'undefined';
+      for (const def of effects) {
+        if (!hasDom && def.needs?.includes('text')) continue;
+        const rawDur = Number.isFinite(def.duration) && def.duration > 0 ? def.duration : 0.6;
+        const offset = Math.min(0.15, rawDur * 0.35);
+        try {
+          host.play(def, {
+            x: 0,
+            y: -9999,
+            z: 0,
+            offset,
+            shake: 0,
+            hitstop: 0,
+            zoom: 0,
+            volume: 0,
+            light: 0,
+            flash: 0,
+            ...(def.needs?.includes('text') ? { text: '0' } : {}),
+          });
+        } catch {
+          /* skip individual effect if headless/missing DOM */
+        }
+      }
+      try {
+        host.draw();
+      } catch {
+        /* headless/no-canvas fallback */
+      }
+      host.vfx.clear();
+      try {
+        host.draw();
+      } catch {
+        /* headless/no-canvas fallback */
+      }
+      this.drawn = false;
+    } catch {
+      /* safe fallback when called without canvas/WebGL/audio */
+    }
   }
 
   /** The live OpenVFX player. Read it again after a reduced-motion change. */

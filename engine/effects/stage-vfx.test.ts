@@ -101,14 +101,29 @@ test('OpenVFX releases grouped effects on reduced motion, clock rollback and dis
   assert.equal(fx.active, 0);
 });
 
-test('OpenVFX routes audio and impact to the engine once and honors opt-outs', () => {
+test('OpenVFX defaults feel to false, routes audio and opt-in impact once, and honors opt-outs', () => {
   const sounds: string[] = [];
   const audio: AudioDirectorInterface = {
     sfx(id) { sounds.push(id); }, setMusic() {}, stopMusic() {}, setVolumes() {}, unlock() {},
     getVolumes: () => ({ master: 1, music: 1, sfx: 1, muted: false }),
   };
+
+  // Default StageVfx has feel: false so OpenVFX never double-stacks camera juice on top of game frame.juice
+  {
+    const { fx } = setup();
+    const juice = createJuice();
+    fx.beginFrame(frame(0, { audio, juice }));
+    fx.cue('hit.light');
+    fx.beginFrame(frame(0.03, { audio, juice }));
+    assert.equal(fx.stats?.engineSounds, 1);
+    assert.equal(fx.stats?.shakes, 0);
+    assert.equal(juice.consumeHitstop(1 / 60), false);
+    fx.dispose();
+  }
+
+  sounds.length = 0;
   for (const enabled of [true, false]) {
-    const { fx } = setup(enabled ? {} : { sound: false, feel: false });
+    const { fx } = setup(enabled ? { feel: true } : { sound: false, feel: false });
     const juice = createJuice();
     fx.beginFrame(frame(0, { audio, juice }));
     fx.cue('hit.light');
@@ -120,6 +135,74 @@ test('OpenVFX routes audio and impact to the engine once and honors opt-outs', (
     fx.dispose();
   }
   assert.deepEqual(sounds, ['hit']);
+});
+
+test('OpenVFX bridge hardens opt-in feel with hitstop cooldown, 32ms cap, and rapid shake dampening', () => {
+  const shakes: number[] = [];
+  const hitstops: number[] = [];
+  const mockJuice = {
+    ...createJuice(),
+    shake(t: number) { shakes.push(t); },
+    hitstop(ms: number) { hitstops.push(ms); },
+  };
+  const heavyFeelEffect = {
+    ...EFFECTS[0]!,
+    id: 'test.heavy-feel',
+    duration: 0.4,
+    build(fx: Parameters<typeof EFFECTS[0]['build']>[0]) {
+      fx.feel({ at: 0.01, shake: 0.5, hitstop: 80 });
+    },
+  };
+  const { fx } = setup({ feel: true, sound: false, extraEffects: [heavyFeelEffect] });
+  fx.beginFrame(frame(0, { juice: mockJuice }));
+  fx.play('test.heavy-feel');
+  fx.beginFrame(frame(0.02, { juice: mockJuice }));
+  assert.equal(hitstops.length, 1);
+  assert.equal(hitstops[0], 32); // capped at 32ms
+  assert.equal(shakes.length, 1);
+  assert.equal(shakes[0], 0.5);
+
+  // Rapid second trigger at +0.04s: hitstop blocked by 0.35s cooldown, shake dampened within 0.08s
+  fx.play('test.heavy-feel');
+  fx.beginFrame(frame(0.06, { juice: mockJuice }));
+  assert.equal(hitstops.length, 1);
+  assert.equal(shakes.length, 2);
+  assert.ok(shakes[1]! < shakes[0]! * 0.5, `expected rapid shake dampened, got ${shakes[1]} vs ${shakes[0]}`);
+
+  // After >= 0.35s cooldown and >= 0.08s shake window, both fire at full (capped) strength again
+  fx.beginFrame(frame(0.45, { juice: mockJuice }));
+  fx.play('test.heavy-feel');
+  fx.beginFrame(frame(0.48, { juice: mockJuice }));
+  assert.equal(hitstops.length, 2);
+  assert.equal(hitstops[1], 32);
+  assert.equal(shakes.length, 3);
+  assert.equal(shakes[2], 0.5);
+  fx.dispose();
+});
+
+test('StageVfx.prewarm mounts silently off-screen before beginFrame, draws, clears instances, and keeps host alive', () => {
+  const { fx, stats } = setup({ feel: true });
+  fx.prewarm();
+  assert.equal(stats.mounts, 1);
+  assert.ok(stats.draws >= 1);
+  assert.equal(fx.active, 0);
+  assert.equal(fx.stats?.shakes, 0);
+  assert.equal(fx.stats?.hitstopMs, 0);
+  assert.equal(fx.stats?.engineSounds, 0);
+  assert.equal(fx.stats?.synthSounds, 0);
+  // First beginFrame reuses the prewarmed host instead of remounting
+  fx.beginFrame(frame(0));
+  assert.equal(stats.mounts, 1);
+  fx.dispose();
+
+  // Safe even when host draw throws (e.g. headless/no-canvas)
+  const throwingFx = new StageVfx(options => {
+    const host = createOpenGamesBridge(options, o => createVfx({ ...o, yDown: true, sceneImage: true }));
+    return Object.assign(host, { draw() { throw new Error('no canvas'); } });
+  });
+  assert.doesNotThrow(() => throwingFx.prewarm());
+  assert.equal(throwingFx.active, 0);
+  throwingFx.dispose();
 });
 
 test('legacy particle calls use OpenVFX without double stepping or leaking across runs', () => {

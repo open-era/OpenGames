@@ -47,6 +47,8 @@ import {
   checkResponsive,
   checkFuzz,
   checkI18n,
+  evaluateRealtimeFeel,
+  findLeakedI18nKeys,
   minHeroPxForGenre,
   evaluateHeroScale,
   evaluateAntiPlaceholderAndBloom,
@@ -59,6 +61,8 @@ import {
 } from './lib/check-stages.mjs';
 
 export {
+  evaluateRealtimeFeel,
+  findLeakedI18nKeys,
   minHeroPxForGenre,
   evaluateHeroScale,
   evaluateAntiPlaceholderAndBloom,
@@ -286,7 +290,7 @@ export async function checkGame(slug, opts = {}) {
       });
       await runStage('responsive', () => checkResponsive(session, relDist, playQuery));
       await runStage('fuzz', () => checkFuzz(session, relDist, canonical, meta?.id || canonical, quick));
-      await runStage('i18n', () => checkI18n(session, relDist, meta?.languages || ['en']));
+      await runStage('i18n', () => checkI18n(session, relDist, meta?.languages || ['en'], { quality }));
       if (runCraftGate) {
         const gp = meta?.genreProfile || '';
         const vp = primaryViewportForMeta(meta);

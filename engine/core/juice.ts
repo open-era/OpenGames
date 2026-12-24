@@ -14,10 +14,14 @@ export interface JuiceOptions {
   readonly maxShakePx?: number;
   readonly maxShakeAngleRad?: number;
   readonly traumaDecayPerSec?: number;
-  /** Global intensity multiplier (e.g. from `meta.tone` recipe `juiceScale`, clamped 0.25–2.0). */
+  /** Global intensity multiplier (e.g. from `meta.tone` recipe `juiceScale`, 0 or clamped 0.25–2.0). */
   readonly scale?: number;
   /** Optional hitstop duration multiplier (clamped 0.25–2.0, default 1). */
   readonly hitstopScale?: number;
+  /** Maximum single hitstop duration in milliseconds (default 55). */
+  readonly maxHitstopMs?: number;
+  /** Minimum visual-time cooldown between hitstops in seconds (default 0.28). */
+  readonly hitstopCooldownSec?: number;
 }
 
 interface EntityModifierState {
@@ -44,15 +48,27 @@ export function createJuice(opts?: JuiceOptions): JuiceInterface {
   let reducedMotion = Boolean(opts?.reducedMotion);
   const seed = (opts?.seed ?? 0x51a7e) >>> 0;
   const rawScale = opts?.scale;
-  const scale = typeof rawScale === 'number' && Number.isFinite(rawScale) ? clamp(rawScale, 0.25, 2.0) : 1;
+  const scale =
+    typeof rawScale === 'number' && Number.isFinite(rawScale)
+      ? (rawScale === 0 ? 0 : clamp(rawScale, 0.25, 2.0))
+      : 1;
   const rawHitstopScale = opts?.hitstopScale;
   const hitstopScale =
     typeof rawHitstopScale === 'number' && Number.isFinite(rawHitstopScale) ? clamp(rawHitstopScale, 0.25, 2.0) : 1;
-  const maxShakePx = (opts?.maxShakePx ?? 16) * scale;
-  const maxShakeAngleRad = (opts?.maxShakeAngleRad ?? 0.06) * scale;
-  const traumaDecay = opts?.traumaDecayPerSec ?? 1.8;
+  const maxHitstopMs =
+    typeof opts?.maxHitstopMs === 'number' && Number.isFinite(opts.maxHitstopMs)
+      ? Math.max(0, opts.maxHitstopMs)
+      : 55;
+  const hitstopCooldownSec =
+    typeof opts?.hitstopCooldownSec === 'number' && Number.isFinite(opts.hitstopCooldownSec)
+      ? Math.max(0, opts.hitstopCooldownSec)
+      : 0.28;
+  const maxShakePx = (opts?.maxShakePx ?? 12) * scale;
+  const maxShakeAngleRad = (opts?.maxShakeAngleRad ?? 0.035) * scale;
+  const traumaDecay = opts?.traumaDecayPerSec ?? 2.6;
 
   let hitstopRemainingSec = 0;
+  let lastHitstopVisualSec = -Infinity;
   let trauma = 0;
   let visualTimeSec = 0;
 
@@ -81,10 +97,15 @@ export function createJuice(opts?: JuiceOptions): JuiceInterface {
   }
 
   function hitstop(durationMs: number): void {
-    if (!Number.isFinite(durationMs) || durationMs <= 0) return;
-    const sec = (durationMs * scale * hitstopScale) / 1000;
+    if (!Number.isFinite(durationMs) || durationMs <= 0 || maxHitstopMs <= 0) return;
+    if (hitstopCooldownSec > 0 && visualTimeSec - lastHitstopVisualSec < hitstopCooldownSec) {
+      return;
+    }
+    const cappedMs = Math.min(durationMs * hitstopScale, maxHitstopMs);
+    const sec = cappedMs / 1000;
     if (sec > hitstopRemainingSec) {
       hitstopRemainingSec = sec;
+      lastHitstopVisualSec = visualTimeSec;
     }
   }
 
@@ -92,7 +113,11 @@ export function createJuice(opts?: JuiceOptions): JuiceInterface {
     if (reducedMotion || !Number.isFinite(addedTrauma) || addedTrauma <= 0) {
       return;
     }
-    trauma = clamp(trauma + addedTrauma, 0, 1);
+    trauma = clamp(trauma + addedTrauma * (1 - trauma * 0.55), 0, 1);
+  }
+
+  function getTrauma(): number {
+    return reducedMotion ? 0 : trauma;
   }
 
   function flash(entityId: string, colorHex = 0xffffff, durationMs = 120): void {
@@ -152,7 +177,7 @@ export function createJuice(opts?: JuiceOptions): JuiceInterface {
   }
 
   function getShakeOffset(): { readonly x: number; readonly y: number; readonly angle: number } {
-    if (reducedMotion || trauma <= 0) {
+    if (reducedMotion || trauma <= 0 || scale <= 0) {
       return ZERO_SHAKE;
     }
     const intensity = trauma * trauma;
@@ -214,6 +239,7 @@ export function createJuice(opts?: JuiceOptions): JuiceInterface {
 
   function reset(): void {
     hitstopRemainingSec = 0;
+    lastHitstopVisualSec = -Infinity;
     trauma = 0;
     visualTimeSec = 0;
     screenRemainingSec = 0;
@@ -230,6 +256,7 @@ export function createJuice(opts?: JuiceOptions): JuiceInterface {
     screenFlash,
     getEntityModifier,
     getShakeOffset,
+    getTrauma,
     getScreenFlash,
     stepVisuals,
     consumeHitstop,

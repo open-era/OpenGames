@@ -241,6 +241,7 @@ export interface JuiceInterface {
   screenFlash(colorHex: number, alpha?: number, durationMs?: number): void;
   getEntityModifier(entityId: string): EntityJuiceModifier;
   getShakeOffset(): { readonly x: number; readonly y: number; readonly angle: number };
+  getTrauma?(): number;
   getScreenFlash(): { readonly colorHex: number; readonly alpha: number };
   stepVisuals(realDtSec: number): void;
   consumeHitstop(simDtSec: number): boolean;
@@ -448,6 +449,12 @@ export interface WindowGameHook {
   info(): Record<string, unknown>;
   renderToText(): TextRenderSnapshot;
   visualMetrics(): VisualMetrics;
+  getFeelStats?(): {
+    readonly trauma: number;
+    readonly hitstopTicks: number;
+    readonly totalTicks: number;
+    readonly simFrozenPct: number;
+  };
   dispatchAction(action: string, durationMs?: number): void;
   restart(seed?: number): void;
   setBot(enabled: boolean): void;

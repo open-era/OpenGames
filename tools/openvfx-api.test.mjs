@@ -6,14 +6,18 @@ import path from 'node:path';
 import test from 'node:test';
 import {
   OPENVFX_RUNTIME_URL,
+  SUBJECT_ARCHETYPES,
   bindGameVfx,
   callOpenVfxMcp,
+  deriveSubjectArchetype,
   effectScriptUrl,
   fetchCachedOpenVfxScript,
   hostRuntimeUrl,
+  rankBindCandidate,
   searchOpenVfxApi,
   toOpenGamesPlayCode,
 } from './lib/openvfx-api.mjs';
+import { GENRE_IDS, GENRE_RECIPES } from './lib/matrix.mjs';
 import { buildGame } from './build.mjs';
 import { defaultVfxQueriesForBlueprint, scaffoldNewGame } from './new-game.mjs';
 import { defaultVfxTheme, mergeRemoteEffects, resolveVfxElement } from '../engine/vfx.ts';
@@ -344,4 +348,94 @@ test('scaffoldNewGame with clean: true removes starter placeholder render files'
   });
   const autoSlimHtml = await readFile(path.join(slimGames, 'default-slim-demo', 'dist', 'index.html'), 'utf8');
   assert.match(autoSlimHtml, /data-openvfx="https:\/\/openvfx\.ai\/registry\/dist\/v0\/openvfx-opengames2d\.js"/);
+});
+
+test('deriveSubjectArchetype covers all 100 matrix genres and semantic VFX filtering rejects mismatched effects', async (t) => {
+  // Every single matrix genre maps cleanly to one of the 5 canonical subject archetypes
+  for (const genreId of GENRE_IDS) {
+    const rec = GENRE_RECIPES[genreId];
+    const arch = deriveSubjectArchetype({
+      genreId,
+      playStyle: rec?.defaultPlay,
+      genreProfile: rec?.profile,
+    });
+    assert.ok(SUBJECT_ARCHETYPES.includes(arch), `Unexpected archetype "${arch}" for genre "${genreId}"`);
+  }
+
+  assert.equal(deriveSubjectArchetype({ genreId: 'flight-space-sim' }), 'vehicle');
+  assert.equal(deriveSubjectArchetype({ genreId: 'racing-driving' }), 'vehicle');
+  assert.equal(deriveSubjectArchetype({ genreId: 'action-survivor' }), 'humanoid');
+  assert.equal(deriveSubjectArchetype({ genreId: 'creature-collector' }), 'creature');
+  assert.equal(deriveSubjectArchetype({ genreId: 'card-deckbuilder' }), 'tabletop');
+  assert.equal(deriveSubjectArchetype({ genreId: 'puzzle-match-logic' }), 'abstract');
+
+  // Vehicle archetype penalizes humanoid silhouette effects like dash-afterimage-streak & footstep
+  const dashSilhouette = { id: 'buff.dash-afterimage-streak', title: 'Dash Afterimage', review: 'approved', p: 0.92 };
+  const ribbonTrail = { id: 'trail.energy-ribbon', title: 'Energy Ribbon Trail', review: 'approved', p: 0.78 };
+  assert.ok(
+    rankBindCandidate(ribbonTrail, 'speed trail', { subjectArchetype: 'vehicle' })
+      > rankBindCandidate(dashSilhouette, 'speed trail', { subjectArchetype: 'vehicle' }),
+  );
+  // Humanoid archetype still accepts dash-afterimage-streak
+  assert.ok(
+    rankBindCandidate(dashSilhouette, 'dash trail', { subjectArchetype: 'humanoid' })
+      > rankBindCandidate(ribbonTrail, 'dash trail', { subjectArchetype: 'humanoid' }),
+  );
+
+  // Pointer-puzzle / non-violent-puzzle penalizes firearms like muzzle.pistol-flash
+  const pistolFlash = { id: 'muzzle.pistol-flash', title: 'Pistol Muzzle Flash', review: 'approved', p: 0.94 };
+  const sparkleBurst = { id: 'sparkle.combo-flash', title: 'Combo Sparkle Flash', review: 'approved', p: 0.76 };
+  assert.ok(
+    rankBindCandidate(sparkleBurst, 'combo flash', { subjectArchetype: 'abstract', genreProfile: 'pointer-puzzle' })
+      > rankBindCandidate(pistolFlash, 'combo flash', { subjectArchetype: 'abstract', genreProfile: 'pointer-puzzle' }),
+  );
+
+  // End-to-end bindGameVfx skips dash-afterimage-streak on a vehicle game
+  const dir = await mkdtemp(path.join(tmpdir(), 'og-vfx-semantic-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const gamesDir = path.join(dir, 'games');
+  scaffoldNewGame({ slug: 'star-racer', genreId: 'flight-space-sim', gamesDir, writeCatalog: false });
+
+  const fakeSearchFetch = async () => ({
+    ok: true,
+    status: 200,
+    statusText: 'OK',
+    json: async () => ({
+      revision: 'test',
+      runtime: OPENVFX_RUNTIME_URL,
+      results: [{
+        query: 'speed trail',
+        results: [
+          { ...dashSilhouette, script: effectScriptUrl(dashSilhouette.id), code: "fx.play('buff.dash-afterimage-streak', { x, y })" },
+          { ...ribbonTrail, script: effectScriptUrl(ribbonTrail.id), code: "fx.play('trail.energy-ribbon', { x, y })" },
+        ],
+      }],
+    }),
+  });
+  const bound = await bindGameVfx('star-racer', {
+    gamesDir,
+    queries: ['speed trail'],
+    replace: true,
+    detail: false,
+    prewarm: false,
+    fetchImpl: fakeSearchFetch,
+  });
+  assert.equal(bound.subjectArchetype, 'vehicle');
+  assert.deepEqual(bound.vfx.effects, ['trail.energy-ribbon']);
+
+  // Archetype-tailored defaultVfxQueriesForBlueprint across genreProfiles
+  const vehicleQ = defaultVfxQueriesForBlueprint({ genreId: 'flight-space-sim', genreProfile: 'avatar-action' });
+  assert.ok(vehicleQ.includes('thruster boost flame'));
+  assert.ok(!vehicleQ.includes('sword slash'));
+  assert.ok(!vehicleQ.includes('dash trail'));
+
+  const puzzleQ = defaultVfxQueriesForBlueprint({ genreId: 'puzzle-match-logic', genreProfile: 'pointer-puzzle', combatStyle: 'non-violent-puzzle' });
+  assert.ok(puzzleQ.includes('sparkle burst'));
+  assert.ok(!puzzleQ.includes('muzzle flash'));
+
+  const tabletopQ = defaultVfxQueriesForBlueprint({ genreId: 'card-deckbuilder', genreProfile: 'pointer-puzzle' });
+  assert.ok(tabletopQ.includes('card glow aura'));
+
+  const creatureQ = defaultVfxQueriesForBlueprint({ genreId: 'creature-collector', genreProfile: 'narrative-rpg' });
+  assert.ok(creatureQ.includes('claw swipe'));
 });

@@ -141,7 +141,36 @@ export async function checkSteppedPlay(session, relDist, gameDir) {
   }
 }
 
-/** Stage 11: Real-time requestAnimationFrame progression & FPS probe. */
+/** Pure evaluator for Stage 11 (`realtime`) simulation freeze & continuous screen-shake ceilings. */
+export function evaluateRealtimeFeel(telemetry) {
+  const frames = Number(telemetry?.frames ?? 0);
+  const playingSamples = Number(telemetry?.playingSamples ?? 0);
+  const deltaTotalTicks = Number(telemetry?.deltaTotalTicks ?? 0);
+  const simFrozenPct = Number(telemetry?.simFrozenPct ?? 0);
+  const hasFeelStats = Boolean(telemetry?.hasFeelStats);
+  const meanTrauma = telemetry?.meanTrauma;
+  const peakTrauma = telemetry?.peakTrauma;
+  /** @type {{ code: string, stage: string, message: string }[]} */
+  const violations = [];
+  const enoughSamples = frames >= 60 || (hasFeelStats && deltaTotalTicks >= 60);
+  if (playingSamples > 0 && enoughSamples && Number.isFinite(simFrozenPct) && simFrozenPct > 12) {
+    violations.push({
+      code: 'EXCESSIVE_SIM_FREEZE',
+      stage: 'realtime',
+      message: `realtime: Excessive simulation freeze/hitstop (${simFrozenPct}% of frames frozen, limit <= 12%). Pass feel: false or throttle hitstop.`,
+    });
+  }
+  if (hasFeelStats && typeof meanTrauma === 'number' && Number.isFinite(meanTrauma) && meanTrauma > 0.55) {
+    violations.push({
+      code: 'EXCESSIVE_CAMERA_TRAUMA',
+      stage: 'realtime',
+      message: `realtime: Excessive continuous screen shake (meanTrauma=${meanTrauma}, peakTrauma=${peakTrauma ?? meanTrauma}, limit <= 0.55). Pass feel: false on StageVfx or dampen trauma.`,
+    });
+  }
+  return { ok: violations.length === 0, violations };
+}
+
+/** Stage 11: Real-time requestAnimationFrame progression, FPS & feel telemetry probe. */
 export async function checkRealtime(session, relDist, quick) {
   const d = await openPage(session, relDist, { query: 'dev=1&auto=1&bot=1' });
   try {
@@ -149,13 +178,118 @@ export async function checkRealtime(session, relDist, quick) {
     await d.waitForReady();
     const t0 = await d.page.evaluate(() => window.__GAME__?.renderToText?.()?.time ?? 0);
     await d.resetFps();
+    await d.page.evaluate(() => {
+      const g = window.__GAME__;
+      const f0 = typeof g?.getFeelStats === 'function' ? g.getFeelStats() : null;
+      const P = (window.__feelProbe = {
+        active: true,
+        rafId: 0,
+        playingSamples: 0,
+        frozenSamples: 0,
+        traumaSamples: 0,
+        traumaSum: 0,
+        peakTrauma: 0,
+        hasFeelStats: Boolean(f0 && typeof f0 === 'object'),
+        startHitstopTicks: Number(f0?.hitstopTicks ?? 0),
+        startTotalTicks: Number(f0?.totalTicks ?? 0),
+        lastTick: null,
+        lastCheckMs: 0,
+      });
+      const sample = (now) => {
+        if (!P.active) return;
+        try {
+          const game = window.__GAME__;
+          const snap = typeof game?.renderToText === 'function' ? game.renderToText() : null;
+          const mode = snap?.mode ?? null;
+          const feel = typeof game?.getFeelStats === 'function' ? game.getFeelStats() : null;
+          if (feel && typeof feel === 'object') {
+            P.hasFeelStats = true;
+            const tr = Number(feel.trauma ?? 0);
+            if (Number.isFinite(tr) && mode === 'playing') {
+              P.traumaSamples += 1;
+              P.traumaSum += tr;
+              if (tr > P.peakTrauma) P.peakTrauma = tr;
+            }
+          }
+          if (mode === 'playing') {
+            const curTick = typeof snap?.tick === 'number'
+              ? snap.tick
+              : (typeof snap?.time === 'number' ? snap.time : null);
+            if (curTick !== null) {
+              if (P.lastTick === null) {
+                P.lastTick = curTick;
+                P.lastCheckMs = now;
+              } else if (now - P.lastCheckMs >= 14) {
+                P.playingSamples += 1;
+                if (curTick === P.lastTick) P.frozenSamples += 1;
+                P.lastTick = curTick;
+                P.lastCheckMs = now;
+              }
+            }
+          } else {
+            P.lastTick = null;
+            P.lastCheckMs = now;
+          }
+        } catch { /* never disrupt game loop */ }
+        P.rafId = window.requestAnimationFrame(sample);
+      };
+      P.rafId = window.requestAnimationFrame(sample);
+    });
     await sleep(quick ? 1200 : 3000);
+    const feel = await d.page.evaluate(() => {
+      const P = window.__feelProbe;
+      if (!P) {
+        return {
+          hasFeelStats: false, playingSamples: 0, frozenSamples: 0,
+          deltaTotalTicks: 0, simFrozenPct: 0, meanTrauma: null, peakTrauma: null,
+        };
+      }
+      P.active = false;
+      if (P.rafId) window.cancelAnimationFrame(P.rafId);
+      const game = window.__GAME__;
+      const f1 = typeof game?.getFeelStats === 'function' ? game.getFeelStats() : null;
+      let simFrozenPct = P.playingSamples > 0 ? +((P.frozenSamples / P.playingSamples) * 100).toFixed(2) : 0;
+      const hasFeelStats = P.hasFeelStats || Boolean(f1 && typeof f1 === 'object');
+      let deltaTotalTicks = 0;
+      if (f1 && typeof f1 === 'object') {
+        const dTotal = Number(f1.totalTicks ?? 0) - P.startTotalTicks;
+        const dHitstop = Number(f1.hitstopTicks ?? 0) - P.startHitstopTicks;
+        if (Number.isFinite(dTotal) && dTotal > 0 && Number.isFinite(dHitstop)) {
+          deltaTotalTicks = dTotal;
+          simFrozenPct = +((Math.max(0, dHitstop) / dTotal) * 100).toFixed(2);
+        } else if (typeof f1.simFrozenPct === 'number' && Number.isFinite(f1.simFrozenPct)) {
+          simFrozenPct = +f1.simFrozenPct.toFixed(2);
+        }
+      }
+      const meanTrauma = P.traumaSamples > 0 ? +(P.traumaSum / P.traumaSamples).toFixed(3) : null;
+      const peakTrauma = P.traumaSamples > 0 ? +P.peakTrauma.toFixed(3) : null;
+      return {
+        hasFeelStats,
+        playingSamples: P.playingSamples,
+        frozenSamples: P.frozenSamples,
+        deltaTotalTicks,
+        simFrozenPct,
+        meanTrauma,
+        peakTrauma,
+      };
+    });
     const fps = await d.fpsStats();
     const t1 = await d.page.evaluate(() => window.__GAME__?.renderToText?.()?.time ?? 0);
     assertZeroPageErrors(d, 'realtime');
     if (!fps || fps.frames < (quick ? 10 : 25)) throw new Error(`realtime: Too few rAF frames (${fps?.frames ?? 0}).`);
     if (!(t1 > t0)) throw new Error(`realtime: Simulation clock did not advance (${t0} -> ${t1}).`);
-    return { fps: fps.fps, frames: fps.frames, simDeltaSec: +(t1 - t0).toFixed(2) };
+    const feelCheck = evaluateRealtimeFeel({ frames: fps.frames, ...feel });
+    if (!feelCheck.ok) {
+      throw new Error(feelCheck.violations.map((v) => v.message).join(' | '));
+    }
+    return {
+      fps: fps.fps,
+      frames: fps.frames,
+      simDeltaSec: +(t1 - t0).toFixed(2),
+      simFrozenPct: feel.simFrozenPct,
+      meanTrauma: feel.meanTrauma,
+      peakTrauma: feel.peakTrauma,
+    };
   } finally {
     await d.close();
   }
@@ -298,10 +432,42 @@ export async function checkFuzz(session, relDist, slug, gameId, quick) {
   }
 }
 
-/** Stage 16: `lang=xx` pseudolocale box mode, bespoke HUD i18n telemetry & configured languages verification. */
-export async function checkI18n(session, relDist, languages) {
+const I18N_LEAK_RE = /(?<![/@\w.-])([a-z]{2,20}(?:[_-][a-z0-9]+)*\.[a-z][a-zA-Z0-9_-]{1,31}(?:\.[a-z][a-zA-Z0-9_-]{1,31})?)(?![/\w.-])/g;
+const I18N_NON_KEY_PREFIXES = new Set(['www', 'http', 'https', 'mailto', 'file', 'blob', 'data']);
+const I18N_NON_KEY_SUFFIXES = new Set([
+  'com', 'org', 'net', 'io', 'ai', 'dev', 'app', 'gg', 'co', 'edu', 'gov', 'me', 'tv', 'xyz',
+  'html', 'htm', 'json', 'js', 'mjs', 'cjs', 'ts', 'tsx', 'jsx', 'css', 'png', 'jpg', 'jpeg',
+  'gif', 'webp', 'svg', 'glb', 'gltf', 'gz', 'mp3', 'wav', 'ogg', 'mp4', 'webm', 'txt', 'md',
+  'xml', 'pdf', 'zip', 'wasm',
+]);
+
+/** Detect leaked raw dot-separated i18n keys (e.g. `hud.score`, `popup.dmg`) in visible DOM text. */
+export function findLeakedI18nKeys(text) {
+  if (!text || typeof text !== 'string') return [];
+  const found = [];
+  const seen = new Set();
+  I18N_LEAK_RE.lastIndex = 0;
+  let m;
+  while ((m = I18N_LEAK_RE.exec(text)) !== null) {
+    const token = m[1];
+    const parts = token.split('.');
+    const first = parts[0].toLowerCase();
+    const last = parts[parts.length - 1].toLowerCase();
+    if (I18N_NON_KEY_PREFIXES.has(first) || I18N_NON_KEY_SUFFIXES.has(last)) continue;
+    if (!seen.has(token)) {
+      seen.add(token);
+      found.push(token);
+    }
+  }
+  return found;
+}
+
+/** Stage 16: `lang=xx` pseudolocale box mode, bespoke HUD i18n telemetry, raw key leak & configured languages verification. */
+export async function checkI18n(session, relDist, languages, opts = {}) {
   const codes = Array.from(new Set(['xx', ...(Array.isArray(languages) ? languages : ['en'])]));
+  const strictLeaks = String(opts?.quality || 'polished').toLowerCase() !== 'prototype';
   const verified = [];
+  const leakedI18nKeys = [];
   let hudTelemetry = null;
   for (const code of codes) {
     const query = `dev=1&auto=1&bot=1&manual=1&lang=${encodeURIComponent(code)}`;
@@ -318,6 +484,19 @@ export async function checkI18n(session, relDist, languages) {
       }
       const stats = await d.frameStats();
       assertNonBlank(stats, `i18n(${code})`);
+
+      const bodyText = await d.page.evaluate(() => (document.body ? document.body.innerText : ''));
+      const leaks = findLeakedI18nKeys(bodyText);
+      if (leaks.length > 0) {
+        if (strictLeaks) {
+          throw new Error(
+            `i18n(${code}): Leaked raw i18n key(s) in visible DOM text: ${leaks.slice(0, 6).join(', ')}. Register every ctx.t(...) key in meta.i18n.`,
+          );
+        }
+        for (const k of leaks) {
+          if (!leakedI18nKeys.includes(k)) leakedI18nKeys.push(k);
+        }
+      }
 
       if (code.toLowerCase() === 'xx') {
         hudTelemetry = await d.page.evaluate(() => {
@@ -361,6 +540,9 @@ export async function checkI18n(session, relDist, languages) {
     }
   }
   const detail = { languagesVerified: verified };
+  if (leakedI18nKeys.length > 0) {
+    detail.leakedI18nKeys = leakedI18nKeys.slice(0, 10);
+  }
   if (hudTelemetry) {
     detail.hudLocalizedRatio = hudTelemetry.hudLocalizedRatio;
     detail.unlocalizedHudSamples = hudTelemetry.unlocalizedHudSamples;

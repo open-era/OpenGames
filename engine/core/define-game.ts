@@ -23,7 +23,6 @@ import {
   getRuntimeProceduralAudioFoley,
   getRuntimeSoundMix,
   getRuntimeToneScale,
-  getRuntimeVfxDensity,
   type PacingId,
 } from './runtime-recipes.ts';
 import type {
@@ -198,6 +197,8 @@ export function startGame<TWorld, TAction extends string = string, TEvent = unkn
   let accum = 0;
   let rafId = 0;
   let lastRafMs = 0;
+  let hitstopTicks = 0;
+  let feelTotalTicks = 0;
 
   let simRng = createRng(seed);
   let botRng = createRng((seed ^ 0x9e3779b9) >>> 0);
@@ -209,7 +210,6 @@ export function startGame<TWorld, TAction extends string = string, TEvent = unkn
   const events = new EventQueue<TEvent>();
   const recentEventRaw: TEvent[] = [];
   const stuckTracker = new PlayerStuckTracker();
-  const vfxRecipe = cartridge.meta.vfxDensity ? getRuntimeVfxDensity(cartridge.meta.vfxDensity) : null;
   const cameraJuiceRecipe = cartridge.meta.cameraJuice ? getRuntimeCameraJuice(cartridge.meta.cameraJuice) : null;
   const a11yRecipe = cartridge.meta.accessibilityPreset
     ? getRuntimeAccessibilityPreset(cartridge.meta.accessibilityPreset)
@@ -222,12 +222,15 @@ export function startGame<TWorld, TAction extends string = string, TEvent = unkn
     forceReducedMotion ||
     (typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches));
   const toneScale = cartridge.meta.tone ? getRuntimeToneScale(cartridge.meta.tone) : null;
-  const combinedJuiceScale =
-    toneScale !== null || vfxRecipe !== null || cameraJuiceRecipe !== null
-      ? (toneScale ?? 1) *
-        (vfxRecipe !== null ? vfxRecipe.flashScale : 1) *
-        (cameraJuiceRecipe !== null ? cameraJuiceRecipe.shakeScale : 1)
-      : null;
+  let combinedJuiceScale: number | null = null;
+  if (toneScale !== null || cameraJuiceRecipe !== null) {
+    if (cameraJuiceRecipe?.shakeScale === 0) {
+      combinedJuiceScale = 0;
+    } else {
+      const raw = (cameraJuiceRecipe?.shakeScale ?? 1) * (0.5 + 0.5 * (toneScale ?? 1));
+      combinedJuiceScale = Math.max(0.25, Math.min(1.25, raw));
+    }
+  }
   const baseJuice = createJuice({
     seed,
     reducedMotion: initialReducedMotion,
@@ -248,6 +251,8 @@ export function startGame<TWorld, TAction extends string = string, TEvent = unkn
     tick = 0;
     simTime = 0;
     accum = 0;
+    hitstopTicks = 0;
+    feelTotalTicks = 0;
     events.clear();
     recentEventRaw.length = 0;
     stuckTracker.reset();
@@ -360,7 +365,11 @@ export function startGame<TWorld, TAction extends string = string, TEvent = unkn
   }
 
   const advanceOneTick = (): void => {
-    if (juice.consumeHitstop(fixedDt)) return;
+    feelTotalTicks += 1;
+    if (juice.consumeHitstop(fixedDt)) {
+      hitstopTicks += 1;
+      return;
+    }
     let snap: InputSnapshot<TAction>;
     if (botEnabled && cartridge.botInput) {
       botAdapter.beginTick();
@@ -545,6 +554,16 @@ export function startGame<TWorld, TAction extends string = string, TEvent = unkn
         bloomStrength: fromCart.bloomStrength ?? fromStage.bloomStrength ?? 0.22,
         debugGridActive: fromCart.debugGridActive ?? fromStage.debugGridActive ?? false,
         bespokeHudMounted: Boolean(bespokeHud),
+      };
+    },
+    getFeelStats() {
+      const trauma = +(juice.getTrauma?.() ?? 0).toFixed(4);
+      const simFrozenPct = feelTotalTicks > 0 ? +((hitstopTicks / feelTotalTicks) * 100).toFixed(2) : 0;
+      return {
+        trauma,
+        hitstopTicks,
+        totalTicks: feelTotalTicks,
+        simFrozenPct,
       };
     },
     dispatchAction(action: string, durationMs = 100) {

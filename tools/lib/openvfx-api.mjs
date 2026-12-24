@@ -173,21 +173,116 @@ export async function getOpenVfxEffectInfo(id, opts = {}) {
   };
 }
 
+export const SUBJECT_ARCHETYPES = Object.freeze(['vehicle', 'humanoid', 'creature', 'tabletop', 'abstract']);
+
+const VEHICLE_GENRE_RE = /(?:racing|driving|flight|space|shmup|rail-shooter|mech|vehicular|naval|maritime|submarine|taxi|train|railroad|ferry|boat|air-traffic|delivery-courier|mining-drill|artillery|balloon)/;
+const VEHICLE_PLAY_RE = /(?:vehicle-steering|sonar-instrument-panel|airspace-vector-draw)/;
+const VEHICLE_SETTING_RE = /(?:sci-fi-space|orbital-ring|pirate-maritime|harbor-ferry|airspace-control|cozy-train)/;
+
+const CREATURE_GENRE_RE = /(?:creature|monster|pet|tamagotchi|safari|fishing)/;
+const CREATURE_SETTING_RE = /(?:miniature-backyard-insects|prehistoric-primal|microscopic-bio|safari-savanna|coral-reef)/;
+
+const ABSTRACT_GENRE_RE = /(?:puzzle-match|falling-block|sokoban|ice-sliding|pipe-circuit|laser-mirror|optics|merge-evolution|hacking-netrunner|music-sandbox|music-dj|rhythm-music|pinball|typing-combat|time-loop-puzzle)/;
+const ABSTRACT_PLAY_RE = /(?:tile-rotate-connect|turntable-scratch-cue|rhythm-timing|typing-text|command-queue-program)/;
+
+const TABLETOP_GENRE_RE = /(?:card|board|tabletop|casino|dice|mahjong|deck|domino|origami|alchemy|potion|cooking|shopkeeper|detective|forensics|courtroom|mystery|escape-room|hidden-object|archeology|word-trivia|nonogram|cipher|visual-novel|tycoon|city-base|colony|hospital|factory|bridge-builder|contraption|sports-management|tower-climb|golf)/;
+const TABLETOP_PLAY_RE = /(?:deck-grid-placement|alchemy-mixing-drag|origami-crease-fold|dialogue-cross-examine|merge-drag-stack)/;
+
+const HUMANOID_GENRE_RE = /(?:survivor|brawler|beatemup|platformer|metroidvania|runner|rpg|roguelike|soulslike|shooter|fps|tps|fighting|duel|horror|stealth|survival|farming|dungeon|skate|heist|parkour|gravity-flip|gladiator|crowd-swarm|archery|sports-arcade|party-minigame|rhythm-tactics|srpg|rts|4x|tower-defense|auto-battler)/;
+const HUMANOID_PLAY_RE = /(?:precision-platformer|fighting-command|grapple-momentum|gravity-invert-switch|stealth-line-of-sight|bow-draw-wind-aim|beat-grid-step|first-person-look|swarm-rally-beacon)/;
+
+/**
+ * Derive a generic subject archetype (`vehicle` | `humanoid` | `creature` | `tabletop` | `abstract`)
+ * from game metadata (`genreId`, `playStyle`, `genreProfile`, `setting`) across all 100 matrix genres.
+ */
+export function deriveSubjectArchetype(meta) {
+  const explicit = String(meta?.subjectArchetype || '').trim().toLowerCase();
+  if (SUBJECT_ARCHETYPES.includes(explicit)) return explicit;
+
+  const genreId = String(meta?.genreId ?? meta?.genre ?? '').trim().toLowerCase();
+  const playStyle = String(meta?.playStyle ?? meta?.play ?? '').trim().toLowerCase();
+  const profile = String(meta?.genreProfile ?? meta?.profile ?? '').trim().toLowerCase();
+  const setting = String(meta?.setting ?? '').trim().toLowerCase();
+
+  if (VEHICLE_GENRE_RE.test(genreId) || VEHICLE_PLAY_RE.test(playStyle)) return 'vehicle';
+  if (CREATURE_GENRE_RE.test(genreId)) return 'creature';
+  if (ABSTRACT_GENRE_RE.test(genreId) || (ABSTRACT_PLAY_RE.test(playStyle) && !HUMANOID_GENRE_RE.test(genreId))) {
+    return 'abstract';
+  }
+  if (TABLETOP_GENRE_RE.test(genreId) || TABLETOP_PLAY_RE.test(playStyle)) return 'tabletop';
+  if (HUMANOID_GENRE_RE.test(genreId) || HUMANOID_PLAY_RE.test(playStyle)) {
+    if (/(?:miniature-backyard-insects|microscopic-bio)/.test(setting)) return 'creature';
+    return 'humanoid';
+  }
+
+  if (setting === 'abstract-geometric') return 'abstract';
+  if (VEHICLE_SETTING_RE.test(setting)) return 'vehicle';
+  if (CREATURE_SETTING_RE.test(setting)) return 'creature';
+
+  if (profile === 'pointer-puzzle') return 'abstract';
+  if (profile === 'physics-builder' || profile === 'tactical-strategy') return 'tabletop';
+  if (profile === 'platformer' || profile === 'avatar-action' || profile === 'narrative-rpg') return 'humanoid';
+  return 'abstract';
+}
+
 const NOVELTY_PROP_WORDS = [
   'luggage', 'suitcase', 'coffee', 'pizza', 'balloon', 'toilet', 'laundry',
   'grocery', 'umbrella', 'bicycle', 'chair', 'couch', 'sofa', 'toothbrush',
   'toaster', 'microwave', 'burger', 'donut', 'cake', 'confetti',
 ];
 
-function rankBindCandidate(match, queryLower) {
+const HUMANOID_SILHOUETTE_WORDS = [
+  'dash-afterimage', 'afterimage', 'footstep', 'footprint', 'sprint',
+  'punch', 'kick', 'heartbeat', 'ghost-clone',
+];
+
+const VEHICLE_CLASH_MELEE_WORDS = ['sword', 'slash', 'katana', 'dagger', 'axe'];
+
+const FIREARM_VIOLENT_WORDS = [
+  'pistol', 'rifle', 'shotgun', 'muzzle', 'bullet', 'shell-casing',
+  'blood', 'gore', 'splatter', 'headshot', 'grenade',
+];
+
+const TABLETOP_FIREARM_WORDS = ['pistol', 'rifle', 'shotgun', 'muzzle', 'shell-casing', 'blood', 'gore'];
+
+const VEHICLE_ONLY_WORDS = ['tire-screech', 'exhaust', 'afterburner', 'skidmark', 'thruster'];
+
+function hasUnrequestedWord(slug, queryLower, words) {
+  for (const w of words) {
+    if (slug.includes(w) && !queryLower.includes(w)) return true;
+  }
+  return false;
+}
+
+/** Rank an OpenVFX candidate match with review preference and domain-agnostic semantic negative filtering. */
+export function rankBindCandidate(match, queryLower, ctx = {}) {
   let score = Number(match.p ?? 0);
   if (match.review === 'approved') score += 0.22;
   const slug = `${match.id || ''} ${match.title || ''}`.toLowerCase();
-  for (const w of NOVELTY_PROP_WORDS) {
-    if (slug.includes(w) && !queryLower.includes(w)) {
-      score -= 0.4;
-      break;
-    }
+  if (hasUnrequestedWord(slug, queryLower, NOVELTY_PROP_WORDS)) score -= 0.4;
+
+  const archetype = String(ctx?.subjectArchetype || '').toLowerCase();
+  const profile = String(ctx?.genreProfile || '').toLowerCase();
+  const combat = String(ctx?.combatStyle || '').toLowerCase();
+  const isNonViolent = profile === 'pointer-puzzle'
+    || combat === 'non-violent-puzzle'
+    || combat === 'economy-trade-outbid';
+
+  if ((archetype === 'vehicle' || archetype === 'tabletop' || archetype === 'abstract')
+    && hasUnrequestedWord(slug, queryLower, HUMANOID_SILHOUETTE_WORDS)) {
+    score -= 0.55;
+  }
+  if (archetype === 'vehicle' && hasUnrequestedWord(slug, queryLower, VEHICLE_CLASH_MELEE_WORDS)) {
+    score -= 0.45;
+  }
+  if (isNonViolent && hasUnrequestedWord(slug, queryLower, FIREARM_VIOLENT_WORDS)) {
+    score -= 0.6;
+  } else if (archetype === 'tabletop' && hasUnrequestedWord(slug, queryLower, TABLETOP_FIREARM_WORDS)) {
+    score -= 0.45;
+  }
+  if ((archetype === 'tabletop' || archetype === 'creature')
+    && hasUnrequestedWord(slug, queryLower, VEHICLE_ONLY_WORDS)) {
+    score -= 0.4;
   }
   return score;
 }
@@ -210,6 +305,14 @@ export async function bindGameVfx(slug, opts = {}) {
   const canonical = resolveGame(slug, gamesDir);
   const gameJsonPath = path.join(gamesDir, canonical, 'game.json');
   const meta = readGameJson(canonical, gamesDir) ?? { id: canonical, title: canonical };
+  const subjectArchetype = opts.subjectArchetype
+    ? deriveSubjectArchetype({ ...meta, subjectArchetype: opts.subjectArchetype })
+    : deriveSubjectArchetype(meta);
+  const semanticCtx = {
+    subjectArchetype,
+    genreProfile: opts.genreProfile ?? meta.genreProfile ?? '',
+    combatStyle: opts.combatStyle ?? meta.combatStyle ?? '',
+  };
 
   const effects = new Set(!opts.replace && Array.isArray(meta.vfx?.effects) ? meta.vfx.effects : []);
   const scripts = new Set(!opts.replace && Array.isArray(meta.vfx?.scripts) ? meta.vfx.scripts : []);
@@ -243,7 +346,7 @@ export async function bindGameVfx(slug, opts = {}) {
     runtime = search.runtime || runtime;
     apiMatches = search.queries.map((q) => {
       const qLower = String(q.query || '').toLowerCase();
-      const ranked = [...q.matches].sort((a, b) => rankBindCandidate(b, qLower) - rankBindCandidate(a, qLower));
+      const ranked = [...q.matches].sort((a, b) => rankBindCandidate(b, qLower, semanticCtx) - rankBindCandidate(a, qLower, semanticCtx));
       const top = ranked[0];
       const alts = ranked.slice(1, 3).map((m) => m.id);
       if (top) {
@@ -329,6 +432,7 @@ export async function bindGameVfx(slug, opts = {}) {
   return {
     slug: canonical,
     gameJson: path.relative(ROOT, gameJsonPath).replace(/\\/g, '/'),
+    subjectArchetype,
     vfx: nextMeta.vfx,
     matches: apiMatches,
     specs,

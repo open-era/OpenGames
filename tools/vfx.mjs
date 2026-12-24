@@ -9,17 +9,20 @@ import { HELP, main as run } from '../engine/vfx/installer.mjs';
 import {
   bindGameVfx,
   callOpenVfxMcp,
+  deriveSubjectArchetype,
   getOpenVfxEffectInfo,
   searchOpenVfxApi,
 } from './lib/openvfx-api.mjs';
+
+export { deriveSubjectArchetype };
 
 const API_HELP = `
 Website API & MCP commands (zero repo bloat, live 7,130+ effects at https://openvfx.ai/):
   node tools/vfx.mjs api-search "<q1>" ["<q2>" ...] [--limit 1] [--domain combat|action|puzzle|rpg|ambient|ui] [--code] [--mcp] [--json]
                                                         batch search via /api/search or /mcp find_effects
   node tools/vfx.mjs api-info <id> [--mcp] [--json]     compact parameters, variants and script URL
-  node tools/vfx.mjs bind <slug> "<q1>" ["<q2>" ...] [--ids a.b,c.d] [--domain combat|action|puzzle|rpg|ambient|ui] [--mcp] [--limit 5] [--replace] [--no-prewarm] [--json]
-                                                        discover effects via API/MCP, prewarm cache & write compact vfx manifest into game.json
+  node tools/vfx.mjs bind <slug> "<q1>" ["<q2>" ...] [--ids a.b,c.d] [--domain combat|action|puzzle|rpg|ambient|ui] [--archetype vehicle|humanoid|creature|tabletop|abstract] [--mcp] [--limit 5] [--replace] [--no-prewarm] [--json]
+                                                        discover effects via API/MCP with archetype-aware semantic filtering, prewarm cache & write compact vfx manifest into game.json
 `;
 
 function parseFlagArgs(args) {
@@ -96,13 +99,14 @@ export async function main(args, out = console.log) {
     const [slug, ...queries] = positionals;
     const ids = typeof flags.ids === 'string' ? flags.ids.split(',').map((s) => s.trim()).filter(Boolean) : [];
     if (!slug || (queries.length === 0 && ids.length === 0)) {
-      throw new Error('Usage: node tools/vfx.mjs bind <slug> "<q1>" ["<q2>" ...] [--ids a.b,c.d] [--domain <d>] [--mcp] [--limit 5] [--replace] [--no-prewarm] [--json]');
+      throw new Error('Usage: node tools/vfx.mjs bind <slug> "<q1>" ["<q2>" ...] [--ids a.b,c.d] [--domain <d>] [--archetype <a|v|h|c|t>] [--mcp] [--limit 5] [--replace] [--no-prewarm] [--json]');
     }
     const res = await bindGameVfx(slug, {
       queries,
       ids,
       limit: flags.limit ? Number(flags.limit) : (flags.mcp ? 3 : 5),
       domain: typeof flags.domain === 'string' ? flags.domain : undefined,
+      subjectArchetype: typeof flags.archetype === 'string' ? flags.archetype : undefined,
       mcp: Boolean(flags.mcp),
       detail: !flags['no-detail'],
       replace: Boolean(flags.replace),
@@ -113,7 +117,8 @@ export async function main(args, out = console.log) {
       out(JSON.stringify(res, null, 2));
     } else {
       const warmed = res.prewarmed > 0 ? ` (prewarmed ${res.prewarmed} script(s))` : '';
-      out(`[vfx] Bound ${res.vfx.effects.length} OpenVFX effect(s) into ${res.gameJson}${warmed}:`);
+      const arch = res.subjectArchetype ? ` [archetype=${res.subjectArchetype}]` : '';
+      out(`[vfx] Bound ${res.vfx.effects.length} OpenVFX effect(s) into ${res.gameJson}${arch}${warmed}:`);
       for (const m of res.matches) {
         const warn = m.warning ? ` [${m.warning}]` : '';
         const alts = m.alternatives?.length ? ` (alts: ${m.alternatives.join(', ')})` : '';

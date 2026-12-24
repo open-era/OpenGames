@@ -40,6 +40,7 @@ import { inspectGlbBuffer } from './asset-norm.mjs';
 import { writeZipArchive } from './pack.mjs';
 import { validateSkillFrontmatter, syncAndVerifyRules } from './sync-rules.mjs';
 import { runGameSim } from './sim.mjs';
+import { evaluateRealtimeFeel, findLeakedI18nKeys } from './lib/check-stages.mjs';
 
 function makeValidGameMeta(overrides = {}) {
   return {
@@ -354,4 +355,54 @@ export const cartridge = defineGame({
   } finally {
     fs.rmSync(tmpGames, { recursive: true, force: true });
   }
+});
+
+test('check-stages.mjs: evaluateRealtimeFeel enforces simFrozenPct <= 12% and meanTrauma <= 0.55 generically', () => {
+  const smooth = evaluateRealtimeFeel({
+    frames: 180, playingSamples: 175, deltaTotalTicks: 180,
+    simFrozenPct: 3.5, hasFeelStats: true, meanTrauma: 0.14, peakTrauma: 0.42,
+  });
+  assert.equal(smooth.ok, true);
+
+  const frozen = evaluateRealtimeFeel({
+    frames: 180, playingSamples: 160, deltaTotalTicks: 180,
+    simFrozenPct: 24.5, hasFeelStats: true, meanTrauma: 0.2, peakTrauma: 0.5,
+  });
+  assert.equal(frozen.ok, false);
+  assert.equal(frozen.violations[0].code, 'EXCESSIVE_SIM_FREEZE');
+  assert.match(frozen.violations[0].message, /24\.5%/);
+
+  const shaky = evaluateRealtimeFeel({
+    frames: 180, playingSamples: 175, deltaTotalTicks: 180,
+    simFrozenPct: 2.0, hasFeelStats: true, meanTrauma: 0.68, peakTrauma: 0.94,
+  });
+  assert.equal(shaky.ok, false);
+  assert.equal(shaky.violations[0].code, 'EXCESSIVE_CAMERA_TRAUMA');
+
+  // Short sample windows (<60 frames & <60 ticks) do not false-fail on freeze percentage
+  const tooShort = evaluateRealtimeFeel({
+    frames: 30, playingSamples: 25, deltaTotalTicks: 30,
+    simFrozenPct: 25, hasFeelStats: false, meanTrauma: null, peakTrauma: null,
+  });
+  assert.equal(tooShort.ok, true);
+
+  // Older builds without getFeelStats still fail on rAF freeze spam when frames >= 60
+  const legacyFrozen = evaluateRealtimeFeel({
+    frames: 120, playingSamples: 110, deltaTotalTicks: 0,
+    simFrozenPct: 19.2, hasFeelStats: false, meanTrauma: null, peakTrauma: null,
+  });
+  assert.equal(legacyFrozen.ok, false);
+  assert.equal(legacyFrozen.violations[0].code, 'EXCESSIVE_SIM_FREEZE');
+});
+
+test('check-stages.mjs: findLeakedI18nKeys catches raw dot keys with zero false positives on decimals/URLs/versions', () => {
+  const leaked = findLeakedI18nKeys(
+    'HUD hud.score: 1250 | ui.wave 3 | popup.dmg | title.play | hud.weapon.ammo | (hud.score)',
+  );
+  assert.deepEqual(leaked, ['hud.score', 'ui.wave', 'popup.dmg', 'title.play', 'hud.weapon.ammo']);
+
+  const clean = findLeakedI18nKeys(
+    'FPS 60.0 | x1.5 | 0.25s | v1.0 | v2.4.1 | https://openvfx.ai/api | openvfx.ai | dev@studio.io | index.html | hero.glb | three.js | Mr.Smith | e.g. jump | a.m. | Wave 1. Ready!',
+  );
+  assert.deepEqual(clean, []);
 });

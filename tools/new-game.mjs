@@ -37,30 +37,63 @@ import {
   slugToTitle, copyTemplateDir, buildDescription,
   defaultGameJson, patchCartridgeSource, scaffoldMilestoneFoundations,
 } from './lib/scaffold-helpers.mjs';
-import { bindGameVfx } from './lib/openvfx-api.mjs';
+import { bindGameVfx, deriveSubjectArchetype } from './lib/openvfx-api.mjs';
+
+export { deriveSubjectArchetype };
 
 const ARCHETYPES = Object.freeze(['action', 'pointer', 'blank']);
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const CLEAN_STARTER_RENDER_FILES = Object.freeze(['src/render/sprites.ts', 'src/render/view.ts']);
 
-/** Choose sensible default OpenVFX queries for a scaffolded game blueprint (`--vfx-api` / default on `polished` & `flagship`). */
+/** Choose sensible, archetype-aware default OpenVFX queries across all genreProfiles and subjectArchetypes. */
 export function defaultVfxQueriesForBlueprint(blueprint) {
   const genreId = String(blueprint?.genre ?? blueprint?.genreId ?? '').toLowerCase();
   const profile = String(blueprint?.genreProfile ?? '').toLowerCase();
+  const combatStyle = String(blueprint?.combatStyle ?? '').toLowerCase();
+  const archetype = deriveSubjectArchetype(blueprint);
+  const nonViolent = profile === 'pointer-puzzle'
+    || combatStyle === 'non-violent-puzzle'
+    || combatStyle === 'economy-trade-outbid';
+
+  if (nonViolent || /(?:puzzle|match|card|board|tetris|solitaire|chess|mahjong|word)/.test(genreId)) {
+    const aura = archetype === 'tabletop' ? 'card glow aura' : 'glow aura';
+    return ['sparkle burst', 'magic ring', 'combo flash', 'floating score number', 'confetti celebration', aura, 'coin pickup', 'tile shatter', 'warning pulse'];
+  }
+  if (archetype === 'vehicle') {
+    return ['thruster boost flame', 'plasma cannon flash', 'hit spark', 'damage number', 'fire explosion', 'energy ribbon trail', 'warning telegraph ring', 'coin pickup', 'shield bubble', 'lightning strike'];
+  }
   if (profile === 'platformer' || /(?:platformer|metroidvania|runner)/.test(genreId)) {
+    if (archetype === 'creature') {
+      return ['jump dust puff', 'claw swipe', 'hit spark', 'damage number', 'coin pickup', 'explosion', 'checkpoint glow', 'heal aura'];
+    }
     return ['jump dust puff', 'dash trail', 'sword slash', 'hit spark', 'damage number', 'coin pickup', 'explosion', 'checkpoint glow', 'heal aura'];
   }
-  if (profile === 'pointer-puzzle' || /(?:puzzle|match|card|board|tetris|solitaire|chess|mahjong|word)/.test(genreId)) {
-    return ['sparkle burst', 'magic ring', 'combo flash', 'damage number', 'confetti celebration', 'glow aura', 'coin pickup', 'tile shatter', 'warning pulse'];
-  }
   if (profile === 'tactical-strategy' || /(?:strategy|tower-defense|tactics|rts|4x|autobattler|city-builder)/.test(genreId)) {
+    if (archetype === 'tabletop') {
+      return ['magic beam', 'explosion', 'lightning strike', 'warning ring', 'damage number', 'shield bubble', 'heal aura', 'hit spark', 'sparkle burst'];
+    }
     return ['muzzle flash', 'explosion', 'lightning strike', 'warning ring', 'damage number', 'shield bubble', 'heal aura', 'hit spark', 'magic beam'];
   }
-  if (profile === 'physics-builder' || /(?:racing|driving|flight|space|physics|builder|sandbox|rally|drift)/.test(genreId)) {
-    return ['boost flame', 'muzzle flash', 'hit spark', 'damage number', 'fire explosion', 'speed streak trail', 'warning ring', 'coin pickup', 'heal aura', 'lightning strike', 'shield bubble'];
+  if (profile === 'physics-builder' || /(?:physics|builder|sandbox)/.test(genreId)) {
+    if (archetype === 'tabletop') {
+      return ['sparkle burst', 'dust puff', 'hit spark', 'floating score number', 'explosion', 'coin pickup', 'warning ring', 'glow aura'];
+    }
+    return ['boost flame', 'hit spark', 'damage number', 'fire explosion', 'energy ribbon trail', 'warning ring', 'coin pickup', 'heal aura', 'shield bubble'];
   }
   if (profile === 'narrative-rpg' || /(?:rpg|dungeon|adventure|visual-novel|souls)/.test(genreId)) {
+    if (archetype === 'creature') {
+      return ['claw swipe', 'fireball', 'damage number', 'heal aura', 'shield bubble', 'sparkle burst', 'hit spark', 'coin pickup', 'level up burst'];
+    }
+    if (archetype === 'tabletop') {
+      return ['magic ring', 'sparkle burst', 'fireball', 'damage number', 'heal aura', 'shield bubble', 'magic portal', 'coin pickup', 'level up burst'];
+    }
     return ['sword slash', 'fireball', 'damage number', 'heal aura', 'shield bubble', 'magic portal', 'hit spark', 'coin pickup', 'level up burst'];
+  }
+  if (archetype === 'abstract') {
+    return ['sparkle burst', 'combo flash', 'hit spark', 'damage number', 'shockwave ring', 'energy ribbon trail', 'warning pulse', 'coin pickup', 'shield bubble'];
+  }
+  if (archetype === 'creature') {
+    return ['claw swipe', 'hit spark', 'damage number', 'explosion', 'warning ring', 'coin pickup', 'heal aura', 'lightning strike', 'shield bubble'];
   }
   return ['muzzle flash', 'sword slash', 'hit spark', 'damage number', 'explosion', 'dash trail', 'warning ring', 'coin pickup', 'heal aura', 'lightning strike', 'shield bubble'];
 }

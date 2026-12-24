@@ -37,8 +37,9 @@ import {
 ```ts
 import { createStage2D, lerpColorHex, type Stage2D, type Texture2DHandle, type Palette2D } from '@engine/2d';
 
-const stage = createStage2D(canvas, overlay, meta, { unit: 24, sound: false });
+const stage = createStage2D(canvas, overlay, meta, { unit: 24, sound: false }); // StageVfx defaults feel: false (game owns frame.juice; opt in with feel: true)
 stage.setPaletteOverrides({ bloomThreshold: 0.90, bloomIntensity: 0.22 }); // tight HDR bloom!
+stage.vfx.prewarm(); stage.warmup?.(); // precompile shaders/VFX at boot to avoid mid-combat hitches
 // Camera: stage.camera.{ x, y, width, height, zoom } | Layers: call stage.markLayer() before EACH depth layer!
 // Textures: stage.bakeTerrain('runestone-slate', 512, 512, 42) (tint dark e.g. tint: 0x3b4a68 on neon/dark arenas!) | stage.bakeAtlas('items', 128, 32, (ctx, w, h) => {})
 // Draw (0xRRGGBB): drawRect/drawCircle/drawRing/drawSprite(..., { mat?: 'flat'|'lit'|'gouache'|'gloss'|'shadow', alpha?, glow?, entityId? })
@@ -77,6 +78,7 @@ const skyTex = await loadTexture3D('textures/skybox.jpg', { srgb: true }); // op
 const deckTex = await loadTexture3D('textures/deck.jpg', { srgb: true, repeat: [6, 6] }); // or bakeProceduralPbrMaterial(...)
 const shipAsset = await loadNormalizedGlb('models/hero.glb.gz', { targetSize: 2.8, pivot: 'center', castShadow: true });
 const hero = shipAsset.instantiate(); stage.scene.add(hero); stage.setHeroObject(hero);
+stage.warmup?.(); stage.vfx.prewarm(); // precompile PBR + VFX pipelines after asset load (zero first-spawn hitch)
 stage.beginFrame(frame);
 stage.setCameraLookAt({ x: hero.position.x * 0.55, y: 21, z: hero.position.z * 0.55 + 24 }, { x: hero.position.x * 0.45, y: 0, z: hero.position.z * 0.45 }); // keeps hero 95-150px + active enemies/bosses/telegraphs visibly on-screen!
 stage.focusShadows({ x: hero.position.x, y: 0, z: hero.position.z }, 28);
@@ -101,3 +103,12 @@ stage.endFrame(frame);                                               // renders 
 //   audio.playChord?.(freqsHz, { duration?, wave?, volume?, pan? });
 // Adaptive music: audio.setMusic({ mood: 'synthwave-pulse', intensity: 0.35 + danger * 0.65, active: true });
 ```
+
+## 6. Universal 4 Visual Slots, Runtime Feel Gate & Closed-Loop QA
+- **4 Abstract Visual Slots (any genre/theme/backend)**:
+  1. **Backdrop / Environment**: Equirectangular skybox, parallax vista, or atmospheric canvas wash.
+  2. **Playfield Surface**: Baked procedural terrain, painted PBR deck/arena, or textured board/parchment/felt.
+  3. **Actor / Prop Material or Sculta `.glb.gz`**: Normalized Sculta multi-part 3D models + painted PBR, or articulated/lit 2D rigs & sprite sheets.
+  4. **Title Emblem**: Art-directed title crest / key-art via `meta.titleLayout: 'top-crest' | 'bottom-bar'` or `mountScreen`.
+- **Smooth Feel & Locale Purity (Stage 11 & Stage 16)**: `StageVfx` defaults `feel: false` so hitstop & camera trauma never double-stack on `frame.juice`; call `stage.vfx.prewarm()` / `stage.warmup?.()` at boot. `check.mjs` fails if `simFrozenPct > 12%`, `meanTrauma > 0.55`, or raw dot-separated i18n keys (`hud.score`, `popup.dmg`) leak into visible DOM text.
+- **Closed-Loop Release Bar**: Run `node tools/review.mjs <slug> --json` → spawn fresh blind `opengames-critic` → repair every P0 / rubric rejection → re-run `review.mjs` + critic until **`12/12 APPROVE`**.

@@ -43,7 +43,7 @@ export interface Stage3D {
 }
 
 const ZERO_SHAKE = { x: 0, y: 0, angle: 0 } as const;
-const SHAKE_WORLD_SCALE = 0.045;
+const SHAKE_WORLD_SCALE = 0.022;
 
 export function createStage3D(
   canvas: HTMLCanvasElement,
@@ -106,8 +106,9 @@ export function createStage3D(
   canvas.addEventListener('webglcontextlost', onContextLost);
   canvas.addEventListener('webglcontextrestored', onContextRestored);
 
+  const vfxStageTarget = { scene, camera, renderer };
   const vfx = new StageVfx(
-    options => (getRemoteOpenVfx()?.mountOpenGames3D ?? mountOpenGames3D)(THREE, { scene, camera }, { toneMapped: true, ...options } as OpenGames3DOptions),
+    options => (getRemoteOpenVfx()?.mountOpenGames3D ?? mountOpenGames3D)(THREE, vfxStageTarget, { toneMapped: true, ...options, maxLights: (options as OpenGames3DOptions).maxLights ?? 2 } as OpenGames3DOptions),
     meta,
     effects,
   );
@@ -154,7 +155,7 @@ export function createStage3D(
       .applyQuaternion(camera.quaternion);
     camera.position.add(shakeVec);
     if (currentShake.angle !== 0) {
-      camera.rotateZ(currentShake.angle * 0.6);
+      camera.rotateZ(currentShake.angle * 0.2);
     }
     shakeApplied = true;
   }
@@ -209,6 +210,11 @@ export function createStage3D(
   }
 
   function warmup(): void {
+    try {
+      vfx.prewarm();
+    } catch {
+      /* headless fallback */
+    }
     warmupStage3D(renderer, scene, camera);
   }
 

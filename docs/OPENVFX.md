@@ -19,7 +19,7 @@ node tools/vfx.mjs bind <slug> --replace "sword slash" "red explosion" "warning 
 ```
 
 This single call:
-1. Queries `https://openvfx.ai/api/search` (preferring `approved` matches and filtering novelty props),
+1. Queries `https://openvfx.ai/api/search` (preferring `approved` matches, filtering novelty props, and applying `subjectArchetype`-aware semantic negative filtering derived from `game.json` — e.g. skipping humanoid silhouettes on `vehicle`/`tabletop`/`abstract` games and skipping firearms/blood on `pointer-puzzle`/`non-violent-puzzle`; pass `--archetype <id>` to override),
 2. Fetches each matched effect's `use`, `timing`, `duration`, `params`, and `variants` in parallel (so you NEVER need extra `api-info` calls or to read `engine/vfx/core/types.ts`!),
 3. Prewarms the runtime and effect dist scripts in gitignored `.cache/openvfx/` and writes ONLY a compact `vfx` URL manifest into `games/<slug>/game.json`!
 
@@ -34,7 +34,11 @@ Do NOT read `engine/vfx/core/types.ts` or `compose.ts` — everything you need i
 
 ```ts
 // Stage creation: `sound: false` when `onAudio` handles SFX; `unit: 24..48` in 2D, `1` in 3D.
+// `StageVfx` defaults `feel: false` so VFX never double-stack shake/hitstop on top of `frame.juice` (opt in with `feel: true`).
 const stage = createStage2D(canvas, overlay, meta, { unit: 24, sound: false });
+// Call once after init / asset load to compile shaders & warm VFX pipelines (zero mid-combat stutter):
+stage.vfx.prewarm();
+stage.warmup?.();
 
 // Play any bound effect or built-in cue AFTER `stage.beginFrame(frame)`:
 const h: Handle = stage.vfx.play('explosion.blast', {
@@ -102,6 +106,7 @@ stage.vfx.draw(); // Optional explicit draw call before foreground overlay text;
 4. **Use `stage.vfx.popup(...)` for floating combat/score popups**: handles per-`targetKey` throttling (`0.11s` default), deterministic radial/vertical anti-overlap staggering, and `minY` top-HUD clamping automatically (skip duplicate hit numbers on the lethal frame).
 5. **Keep `@engine/vfx` imports inside `src/render/` only**: never import `@engine/vfx` inside `src/sim/` or `src/content/`. Use `sound: false` when `onAudio` handles SFX (note: `audio.playTone?.(...)` and `audio.playChord?.(...)` are optional on `AudioDirectorInterface`).
 6. **Use `stage.vfx.track(...)` for moving actor auras**: bind sustained effects (`shield.bubble`, `heal.aura`) by actor key so the engine auto-starts, calls `moveTo(x, y, z)` every frame, calls `stop()` when `active` turns false, and cleans up on restarts — never fire-and-forget a static aura at cast coordinates!
+7. **Prevent hitstop spam & shader hitches (`feel: false` + `prewarm()`)**: `StageVfx` defaults `feel: false` so VFX never double-stack camera trauma or freeze ticks over `frame.juice` (Stage 11 `realtime` fails if `simFrozenPct > 12%` or `meanTrauma > 0.55`). Call `stage.vfx.prewarm()` and `stage.warmup?.()` at boot to prevent mid-combat compilation hitches.
 
 ## 4. Offline Core Verification
 
