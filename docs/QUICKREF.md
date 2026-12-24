@@ -40,7 +40,7 @@ import { createStage2D, lerpColorHex, type Stage2D, type Texture2DHandle, type P
 const stage = createStage2D(canvas, overlay, meta, { unit: 24, sound: false });
 stage.setPaletteOverrides({ bloomThreshold: 0.90, bloomIntensity: 0.22 }); // tight HDR bloom!
 // Camera: stage.camera.{ x, y, width, height, zoom } | Layers: call stage.markLayer() before EACH depth layer!
-// Textures: stage.bakeTerrain('runestone-slate', 512, 512, 42) | stage.bakeAtlas('items', 128, 32, (ctx, w, h) => {})
+// Textures: stage.bakeTerrain('runestone-slate', 512, 512, 42) (tint dark e.g. tint: 0x3b4a68 on neon/dark arenas!) | stage.bakeAtlas('items', 128, 32, (ctx, w, h) => {})
 // Draw (0xRRGGBB): drawRect/drawCircle/drawRing/drawSprite(..., { mat?: 'flat'|'lit'|'gouache'|'gloss'|'shadow', alpha?, glow?, entityId? })
 // Text: stage.text.drawWorldText(x, y, txt, { size, color, outlineColor?, outlineWidth?, align?, alpha? }) / drawScreenText(sx, sy, ...)
 // Metrics: stage.getVisualMetrics()  (pass entityId: 'player' on hero draws so heroScreenSizePx is measured!)
@@ -86,6 +86,7 @@ stage.endFrame(frame);                                               // renders 
 // ctx: { hudRoot, lang, t(key, vars?), openPause(), openSettings(), restart() } -> { update(world, insp, mode), dispose?() }
 // Hide HUD on title: root.style.display = mode === 'playing' || mode === 'paused' ? '' : 'none';
 // All HUD labels >= 14px, `white-space: nowrap`, wire Settings/Pause buttons to ctx.openSettings()/ctx.openPause().
+// Register EVERY `ctx.t('key')` label in `meta.i18n` (all configured locales) so zero raw camelCase keys leak!
 
 // onAudio(events, audio: AudioDirectorInterface, world): (3 args ONLY!)
 // audio.sfx(preset, { pitch?, volume?, pan?, rateLimitMs? })

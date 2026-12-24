@@ -320,15 +320,10 @@ async function main() {
     const rawVfxQueries = typeof args['vfx-queries'] === 'string'
       ? args['vfx-queries'].split(',').map((s) => s.trim()).filter(Boolean)
       : [];
-    const autoBindVfx = !args['no-vfx'] && (
-      rawVfxQueries.length > 0 ||
-      Boolean(args['vfx-api']) ||
-      res.quality === 'polished' ||
-      res.quality === 'flagship'
-    );
+    // OpenVFX is the sole built-in VFX pipeline for every scaffolded game.
     const vfxQueries = rawVfxQueries.length > 0
       ? rawVfxQueries
-      : (autoBindVfx ? defaultVfxQueriesForBlueprint(res) : []);
+      : defaultVfxQueriesForBlueprint(res);
     if (vfxQueries.length > 0) {
       try {
         const bound = await bindGameVfx(res.slug, {

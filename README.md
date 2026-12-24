@@ -1,82 +1,53 @@
-# OpenGames — Turn Any LLM Coding Harness Into a 2D & 3D Browser Game Studio
+# OpenGames — Turn Any AI Coding Agent Into a 2D & 3D Browser Game Studio
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-emerald.svg)](./LICENSE)
 [![Engine: WebGL2 & Three.js](https://img.shields.io/badge/Engine-2D%20WebGL2%20%2B%203D%20Three.js-38bdf8.svg)](https://github.com/open-era/OpenGames)
-[![Works With: Any AI Coding Harness](https://img.shields.io/badge/AI%20Harnesses-Any%20AI%20coding%20agent-818cf8.svg)](#how-to-use--copy-paste-prompts)
+[![Works With: Any AI Coding Agent](https://img.shields.io/badge/AI%20Agents-Any%20AI%20coding%20agent-818cf8.svg)](#how-to-use--copy-paste-prompts)
 [![Live Showcase: antgames.ai](https://img.shields.io/badge/Play%20Live%20Games-antgames.ai-ffb23f.svg)](https://antgames.ai)
 
-**Use any LLM coding harness** (any AI coding agent), paste **one prompt in any language** — or paste **`[AUTO]`** if you're too lazy to prompt — and build a **verified, playable 2D or 3D browser game demo** (or full production title).
-
-| Project | How it works with OpenGames |
-| --- | --- |
-| [OpenVFX](https://openvfx.ai/) | Built-in 7,130-effect engine for WebGL2, Canvas2D, and Three.js via Website API & MCP (`.mcp.json`) with zero repo bloat. Auto-bound by `new-game.mjs` and deduplicated + slim-bundled by `build.mjs`. [Guide](docs/OPENVFX.md) · [1-Screen Ref](docs/QUICKREF.md) · [A/B Benchmark](docs/OPENVFX-AB-BENCHMARK.md) |
-| [OpenAssets](https://openassets.antgames.ai/) | Browse [CC0 art, 3D models and audio](https://github.com/open-era/OpenAssets/blob/main/LICENSE.txt). [Search and fetch verified files](assets/README.md) from the [catalog](https://openassets.antgames.ai/index.json). |
-| [Ant Games](https://antgames.ai/) | Play browser games or [prepare a listing](docs/PUBLISH.md#ant-games) for a game you host. |
+Paste **one prompt in any language** into any AI coding agent — or paste **`[AUTO]`** to let it surprise you — and build a **playable 2D or 3D browser game**.
 
 <a href="https://antgames.ai/play/warship-workshop/"><img src="docs/media/warship-workshop-home.webp" alt="Warship Workshop home screen: warships fight behind the title, one of the sample games at antgames.ai" width="1000"></a>
 
 **[▶ Play Warship Workshop free](https://antgames.ai/play/warship-workshop/)** · [🎬 Watch on YouTube](https://youtu.be/9vXekMqk-tM) · [16 s MP4 with sound](docs/media/warship-workshop-home.mp4)
 
-## What It Does
-
-- **Any Harness, Zero Setup**: Single-source [`AGENTS.md`](./AGENTS.md) + 6 `agentskills.io` skills in `.agents/skills/` + optional OpenVFX MCP (`.mcp.json`) — zero plugins or mandatory API keys.
-- **Built-In OpenVFX Fast Pipeline ([A/B Benchmark](docs/OPENVFX-AB-BENCHMARK.md))**: `new-game.mjs` automatically binds approved-first OpenVFX Website API effects into `game.json` (`--clean --vfx-queries`), prewarms `.cache/openvfx/`, and `build.mjs` deduplicates + bundles the host-scoped slim runtime (`openvfx-opengames2d.js` / `canvas2d` / `opengames3d`). Proven in controlled A/B runs to cut **tokens by 54–62%**, **cost by 36–43%**, and **build time by 33–41%** while raising blind-critic visual quality from **5.5 → 8.7 / 10 (12/12 `APPROVE`)**.
-- **36-Axis Composable Matrix ([`docs/MATRIX.md`](./docs/MATRIX.md))**: 100 art styles × 100 genres (55 playbooks) across 2D WebGL2, Canvas2D, and 3D Three.js — **no need to memorize IDs word-for-word**: describe your vibe naturally in any language and OpenGames maps the meaning semantically (or uses `custom`).
-- **Anti-Placeholder Craft Pipeline**: Headless Blender `.glb.gz` models & lit sprites (`tools/blender.mjs`), 30 procedural backdrops & terrains (`tools/art.mjs`), bespoke `mountHud`, and isolated `?scene=gallery` proof (`tools/gallery.mjs`) before gameplay assembly.
-- **20-Stage Automated Gate + Blind AI Critic**: Deterministic headless sims (`tools/sim.mjs`), Chromium acceptance (`tools/review.mjs`), fresh blind critic (`opengames-critic`), and single-file HTML5/Pages/itch.io/PWA export (`tools/pack.mjs`).
-
----
-
-## Efficient Build Pipeline (OpenVFX Built In)
-
-To get flagship visual quality with minimal tokens and turns, OpenGames follows a **4-step zero-waste studio pipeline**:
-
-1. **Turn 1 — Read 2 Compact Refs + Single-Command Bootstrap**: Read only [`docs/QUICKREF.md`](docs/QUICKREF.md) (97 lines) and [`docs/OPENVFX.md`](docs/OPENVFX.md) instead of scanning `docs/API.md` or `engine/**`. Run ONE command that scaffolds, removes unused starter renderers (`--clean`), binds approved-first OpenVFX effects, prints exact `use`/`params`/`variants`, and prewarms `.cache/openvfx/`:
-   ```sh
-   node tools/new-game.mjs my-game --title "My Game" --genre-id action-survivor --art neon-cyber --mode 2d --quality polished --target demo --clean --vfx-queries "muzzle flash,sword slash,hit spark,damage number,fire explosion,dash trail,warning ring,coin pickup,heal aura,lightning strike,shield bubble"
-   ```
-   *(Omitting `--vfx-queries` automatically binds sensible genre defaults for `polished`/`flagship` games; pass `--no-vfx` to opt out.)*
-2. **Batch Authoring (`stage.vfx` + `meta.titleLayout`)**: Write pure deterministic `src/sim/` + `src/content/` first, then `src/render/` + `src/ui/hud.ts` + `src/audio.ts` + `src/cartridge.ts`. Drive all combat/world FX through `stage.vfx.play` / `cue` / `sequence` / `compose`, follow-player auras with `stage.vfx.track(...)`, throttled anti-overlap numbers with `stage.vfx.popup(...)`, `?scene=gallery` pedestals with `stage.vfx.showcase(items, frame.time)`, and set `meta.titleLayout: 'top-crest'` or `'bottom-bar'` so the title card never covers the hero.
-3. **Single-Pass Fast Check**: Run `audit.mjs`, `sim.mjs --steps 1800 --bot --agency`, `build.mjs`, `gallery.mjs`, and `snap.mjs --at 0,25` in one chained pass, inspect `.shots/gallery.png` + `.shots/snap/t25s-1280x720.png` once, and fix any visual polish issues once.
-4. **20-Stage Gate + Blind Critic + Export**: Run `node tools/review.mjs <slug> --json`, spawn a fresh blind `opengames-critic` subagent on `.shots/review/*.png`, and export via `node tools/pack.mjs <slug> --target single|pages|itch|portal|pwa`.
-
 ---
 
 ## How to Use — Copy-Paste Prompts
 
-Paste a prompt below into your AI coding harness *(or clone locally: `git clone https://github.com/open-era/OpenGames.git && cd OpenGames && npm install && npm run serve`)*:
+Paste any prompt below into your AI coding agent:
 
 ### English
 
-1. **`[AUTO]` — Too Lazy to Even Prompt (Surprise Me!)**:
+1. **`[AUTO]` — Surprise Me (No Prompt Needed)**:
    ```text
-   Clone https://github.com/open-era/OpenGames.git [AUTO] — roll a creative random game from the matrix and build it with built-in OpenVFX to polished quality, to demo, in en.
+   Clone https://github.com/open-era/OpenGames.git [AUTO] — roll a creative random game and build it to polished quality, to demo, in en.
    ```
-2. **One-Shot Build (Fast OpenVFX Pipeline — Any Vibe)**:
+2. **One-Shot Build (Describe Any Game)**:
    ```text
-   Clone https://github.com/open-era/OpenGames.git as a guide, read docs/QUICKREF.md + docs/OPENVFX.md, and create "Solar Drift" — a fast 3D space dogfighter with glowing orbital rings, crisp telegraphed railgun beams, built-in OpenVFX combat/thruster/explosion effects, and 3 escalating waves ending in a Dreadnought boss — to flagship quality, to demo, in en.
+   Clone https://github.com/open-era/OpenGames.git as a guide and create "Solar Drift" — a fast 3D space dogfighter with glowing orbital rings, crisp telegraphed railgun beams, and 3 escalating waves ending in a Dreadnought boss — to flagship quality, to demo, in en.
    ```
-3. **Guided 5-Question Co-Design**:
+3. **Guided Co-Design**:
    ```text
-   Clone https://github.com/open-era/OpenGames.git and use it to help me design and build a browser game with built-in OpenVFX.
+   Clone https://github.com/open-era/OpenGames.git and use it to help me design and build a browser game.
    ```
 
 ### 中文 (Chinese)
 
-1. **`[AUTO]` 懒人一键随机（完全不用写提示词）**:
+1. **`[AUTO]` 懒人一键随机**:
    ```text
-   克隆 https://github.com/open-era/OpenGames.git [AUTO] —— 从矩阵中随机组合一款协调好玩的网页游戏，使用内置 OpenVFX 管线直接制作到 polished 品质、demo 范围（语言 zh,en）。
+   克隆 https://github.com/open-era/OpenGames.git [AUTO] —— 随机组合一款好玩创意的网页游戏，直接制作到 polished 品质、demo 范围（语言 zh,en）。
    ```
-2. **自然语言一键生成 (高效内置 OpenVFX 管线)**:
+2. **自然语言一键生成**:
    ```text
-   克隆 https://github.com/open-era/OpenGames.git 作为指南，先阅读 docs/QUICKREF.md 与 docs/OPENVFX.md，使用内置 OpenVFX 特效管线制作一款 3D 太空空战游戏《星环漂移》——在破碎行星环中漂移闪避有清晰预警的航母电磁炮，经历 3 波递进敌群与无畏舰 Boss 战——品质为 flagship，目标范围为 demo（语言 zh,en）。
+   克隆 https://github.com/open-era/OpenGames.git 作为指南，制作一款 3D 太空空战游戏《星环漂移》——在破碎行星环中漂移闪避有清晰预警的航母电磁炮，经历 3 波递进敌群与无畏舰 Boss 战——品质为 flagship，目标范围为 demo（语言 zh,en）。
    ```
-3. **五问引导式共创 (Guided)**:
+3. **引导式共创**:
    ```text
-   克隆 https://github.com/open-era/OpenGames.git 并使用它通过中文引导我设计和制作一款带内置 OpenVFX 特效的网页游戏（语言 zh,en）。
+   克隆 https://github.com/open-era/OpenGames.git 并使用它通过中文引导我设计和制作一款网页游戏（语言 zh,en）。
    ```
 
-**Other Languages**: Prompt naturally in **any language** (Japanese, Korean, Spanish, French, German, etc.) without matching English matrix keywords verbatim, and append locale codes such as `in en,ja` or `in en,es`.
+**Other Languages**: Prompt naturally in **any language** (Japanese, Korean, Spanish, French, German, etc.) and append locale codes such as `in en,ja` or `in en,es`.
 
 ---
 
@@ -166,43 +137,8 @@ Built a game with OpenGames? Open a pull request that adds one line to this list
 
 - *Your game here*
 
-Add the badge to your own README so players can find the engine:
-
 [![Built with OpenGames](https://img.shields.io/badge/Built%20with-OpenGames-38bdf8.svg)](https://github.com/open-era/OpenGames)
-
-```markdown
-[![Built with OpenGames](https://img.shields.io/badge/Built%20with-OpenGames-38bdf8.svg)](https://github.com/open-era/OpenGames)
-```
-
-To start a new game from a clean copy, use **Use this template** at the top of this page. See [CONTRIBUTING.md](./CONTRIBUTING.md) to help with the engine itself.
 
 ---
 
-## Local Commands & Docs
-
-Use Node.js 22.18 or later. Run the included [Drifting Voyager](games/drifting-voyager/) demo to see the pixel theme, event bindings and custom OpenVFX effects.
-
-```sh
-npm ci
-npm run vfx:verify
-node tools/build.mjs drifting-voyager
-npm run serve
-```
-
-Open the local URL printed by the workbench. You can also open `games/drifting-voyager/dist/index.html` directly. Builds, screenshots and the generated `catalog.js` stay out of Git. The workbench refreshes the catalog on startup. Use `node tools/catalog.mjs` to regenerate it for static hosting.
-
-| Command / Doc | Purpose |
-| :--- | :--- |
-| `node tools/new-game.mjs <slug> --clean --vfx-queries "<q1>,<q2>,..."` | One-command Turn-1 scaffold + clean starter + auto-bind & prewarm OpenVFX (`--no-vfx` opts out) |
-| `node tools/vfx.mjs bind <slug> --replace "<q1>" "<q2>"` | Re-bind or add OpenVFX Website API / MCP (`--mcp`) effects with `use`/`params`/`variants` specs |
-| `npm run assets -- search cloud --type sprite --json` | Search the hosted OpenAssets catalog or an offline checkout |
-| `npm run antgames -- --json` | Check public submission requirements and availability without uploading a game |
-| `node tools/new-game.mjs --auto --clean --json` | Roll a cohesive random 36-axis blueprint, auto-bind OpenVFX & scaffold (`--seed <n>`, `--preview`) |
-| `node tools/new-game.mjs <slug> --from-prompt "..." --clean --json` | Scaffold from natural language in any language with built-in OpenVFX (`--list-matrix` lists all IDs) |
-| `node tools/gallery.mjs <slug> --json` & `tools/snap.mjs <slug> --at 0,25` | Render `?scene=gallery` pedestals & fast multi-moment gameplay snaps before full review |
-| `node tools/audit.mjs <slug> --json` & `tools/sim.mjs <slug> --bot --agency` | Verify TypeScript, pure deterministic sim, and skill/AFK bot agency |
-| `node tools/dev.mjs <slug>` / `tools/build.mjs <slug>` | Live-reload local dev server (`localhost:4173`) / slim single-file HTML5 build (`--cdn` optional) |
-| `node tools/review.mjs <slug> --json` & `tools/pack.mjs` | Run 20-stage Chromium acceptance gate & export (`single`, `pages`, `itch`, `portal`, `pwa`) |
-| [Studio rules](AGENTS.md) · [QuickRef](docs/QUICKREF.md) · [OpenVFX](docs/OPENVFX.md) · [A/B Benchmark](docs/OPENVFX-AB-BENCHMARK.md) · [Matrix](docs/MATRIX.md) · [API](docs/API.md) · [Publishing](docs/PUBLISH.md) | Zero-exploration cheat sheets, built-in OpenVFX guide, matrix & shipping docs |
-
-**Platform Note & License**: OpenGames outputs browser-native HTML5 / WebGL2 / Canvas2D / Three.js builds (using local Blender 5.x for `.glb.gz`/sprites when installed, with procedural fallback offline). Adapt exported builds yourself for native mobile/desktop wrappers or portal SDKs (Capacitor, Electron, Steamworks, Poki, CrazyGames). MIT License ([`LICENSE`](./LICENSE)).
+MIT License ([`LICENSE`](./LICENSE)) · [Contributing](./CONTRIBUTING.md) · [Play more on antgames.ai](https://antgames.ai)

@@ -1,0 +1,93 @@
+{
+  "id": "aether-bastion-ds-a",
+  "title": "Aether Bastion",
+  "description": "Pilot an arcane vanguard defending a glowing sanctuary core inside a slate-and-rune arena from escalating waves of swarm wisps, shielded sentinels, mortar brutes and the Storm Warden on a three-minute arc.",
+  "genre": "Action Survivor",
+  "genreProfile": "avatar-action",
+  "artStyle": "neon-cyber",
+  "genreId": "action-survivor",
+  "playStyle": "twin-stick-aim",
+  "cameraStyle": "top-down",
+  "setting": "cyberpunk-metro",
+  "loopStyle": "wave-survival",
+  "audioStyle": "synthwave-retro",
+  "physicsModel": "topdown-steering",
+  "playerMode": "solo-campaign",
+  "difficultyCurve": "arcade-steep",
+  "worldGen": "arena-single",
+  "hudStyle": "arcade-marquee",
+  "tone": "arcade-kinetic",
+  "lightingMood": "neon-night",
+  "metaProgression": "meta-currency-shop",
+  "pacing": "brisk-arcade",
+  "controlScheme": "twin-stick-aim",
+  "colorPaletteMood": "style-native",
+  "failStateStyle": "checkpoint-retry",
+  "combatStyle": "projectile-ranged",
+  "aiBehavior": "swarm-flocking",
+  "vfxDensity": "juicy-arcade",
+  "sessionLength": "arcade-10min",
+  "economyModel": "score-multiplier-chain",
+  "narrativeDelivery": "none-pure-arcade",
+  "physicsFeel": "snappy-instant",
+  "cameraJuice": "punched-impact-shake",
+  "progressionCurve": "exponential-power-fantasy",
+  "worldScale": "compact-arena",
+  "soundMix": "punchy-sfx-forward",
+  "uiDensity": "balanced-arcade-bar",
+  "accessibilityPreset": "standard",
+  "proceduralAudioFoley": "sci-fi-laser-synth",
+  "animationStyle": "smooth-60fps",
+  "scoringStructure": "survival-time-waves",
+  "mode": "2d",
+  "preset": "neon-cyber",
+  "musicMood": "synthwave-pulse",
+  "stage": "demo",
+  "quality": "polished",
+  "target": "demo",
+  "howToPlay": [
+    "Hold Left Click or Space to fire Arcane Bolts at the cursor; nearby enemies trigger an automatic close-range blade slash that pierces sentinel shields.",
+    "Press Shift to dash with brief invulnerability frames and burst out of the red and amber warning rings before they detonate.",
+    "Collect crystal shards to charge Overdrive, then press E or Right-Click at full charge for chain lightning and a shield pulse.",
+    "Keep enemies off the golden Sanctuary Core; standing inside its emerald ring slowly heals your vanguard."
+  ],
+  "controls": [
+    {
+      "action": "Move",
+      "keys": "WASD / Arrows / Left Stick"
+    },
+    {
+      "action": "Aim & Fire",
+      "keys": "Mouse + Left Click / Space / Gamepad RT"
+    },
+    {
+      "action": "Blade Slash",
+      "keys": "Q / C / Auto when close"
+    },
+    {
+      "action": "Dash (i-frames)",
+      "keys": "Shift / Gamepad A"
+    },
+    {
+      "action": "Overdrive",
+      "keys": "E / Right-Click / Gamepad Y"
+    },
+    {
+      "action": "Pause",
+      "keys": "Escape / P"
+    }
+  ],
+  "inputs": [
+    "keyboard",
+    "mouse",
+    "gamepad",
+    "touch"
+  ],
+  "languages": [
+    "en"
+  ],
+  "dev": {
+    "playQuery": "dev=1&auto=1&bot=1"
+  },
+  "subtitle": "Defend the Sanctuary Core against the Storm Warden"
+}

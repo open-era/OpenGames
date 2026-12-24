@@ -66,12 +66,12 @@ Quick Blueprint — reply with codes (e.g. `1a 2a 3a 4a`) or `defaults`:
 ## 5. Scaffold & Execute the 3-Wave OpenVFX-First Studio Pipeline (`quality` × `target`)
 
 1. **Turn-1 Zero-Waste Bootstrap (Read 2 Compact Docs + One Command)**:
-   - Read ONLY `docs/QUICKREF.md` and `docs/OPENVFX.md` (skip scanning `docs/API.md` or `engine/**` unless you hit a specific undocumented edge case).
+   - Read ONLY `docs/QUICKREF.md` and `docs/OPENVFX.md` — **NEVER pre-read, grep, `sed`, or inspect `engine/**`, `tools/**`, `docs/API.md`, or `.cache/**`!** Start authoring immediately after scaffolding and fix any TypeScript or audit error directly from compiler output.
    - Scaffold AND auto-bind OpenVFX in ONE command using the **36-Axis Composable Game Matrix** (`docs/MATRIX.md`, 55 playbooks; `--list-matrix --json`, `--auto [--seed <n>]`, `--preview`, or `--from-prompt "<concept>"`):
    ```bash
    node tools/new-game.mjs [<slug>] [--auto [--seed <n>]] --title "<Title>" [--from-prompt "<concept>"] [--genre-id <100-genres>] [--art <100-art-styles>] [--mode <2d|canvas2d|3d|custom>] [--quality <prototype|polished|flagship>] [--target <demo|production>] [--i18n en,zh] --clean [--vfx-queries "<q1>,<q2>,..."] --description "<gameplay>" --json
    ```
-   - `--clean` removes unused starter renderers (`sprites.ts`, `view.ts`). For `polished`/`flagship`, `new-game.mjs` automatically binds approved-first OpenVFX effects (`--vfx-queries` or blueprint defaults), prints `use`/`params`/`variants`, and prewarms `.cache/openvfx/` (pass `--no-vfx` only if explicitly opting out).
+   - `--clean` removes unused starter renderers (`sprites.ts`, `view.ts`). `new-game.mjs` always auto-binds approved-first OpenVFX effects (`--vfx-queries` or blueprint defaults), prints `use`/`params`/`variants`, and prewarms `.cache/openvfx/` as the sole VFX pipeline.
 2. **Author `games/<slug>/DESIGN.md`**: Lock down the minute-1 hook, focal scale (`>= 48 px`, `>= 64–96 px` action/platformers, or `focalSubjectSizePx >= 36 px` for non-avatar `genreProfile`s at `1280×720`), depth layers (`>= 5` for action/3D worlds or `>= 3` for non-avatar board/puzzle/card/narrative worlds), `meta.titleLayout` (`'top-crest'` or `'bottom-bar'` to keep the hero unobstructed on title), lighting mood & bloom budget (`bloomStrength: 0` for crisp pixel/ink/painterly/tabletop, or tight `threshold >= 0.88`, `strength <= 0.26`), actor + OpenVFX roster (`GalleryEntrySpec[]`), bespoke `mountHud` theme, `>= 0.5s` enemy telegraph table, 3-minute wave/biome progression arc, and 4-device `ActionBinding` controls.
 3. **Execute Wave-by-Wave (`polished` & `flagship` NEVER ship primitive shapes or throwaway manual particle pools!)**:
    - **Wave 1 — Real Assets & Pedestal Gallery Proof**:

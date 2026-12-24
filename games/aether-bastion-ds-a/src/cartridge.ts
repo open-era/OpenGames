@@ -1,0 +1,140 @@
+import { defineGame, type GameMeta } from '@engine';
+import { createBastionAudio } from './audio/bastion-audio.ts';
+import { renderBastion2D, setupBastionRenderer2D } from './render/view.ts';
+import { runBastionBot } from './sim/bot.ts';
+import { inspectBastionWorld } from './sim/inspect.ts';
+import type { BastionAction, BastionEvent, BastionWorld } from './sim/types.ts';
+import { createBastionWorld, stepBastionWorld } from './sim/world.ts';
+import { mountBastionHud } from './ui/hud.ts';
+
+const META = {
+  id: 'aether-bastion-ds-a',
+  title: 'Aether Bastion',
+  subtitle: 'Defend the Sanctuary Core against the Storm Warden',
+  genre: 'Action Survivor',
+  genreProfile: 'avatar-action',
+  description: 'Pilot an arcane vanguard defending a glowing sanctuary core in a rune-carved slate arena against escalating waves of wisps, shielded sentinels, and mortar brutes, then break the Storm Warden.',
+  mode: '2d',
+  preset: 'neon-cyber',
+  artStyle: 'neon-cyber',
+  genreId: 'action-survivor',
+  playStyle: 'twin-stick-aim',
+  cameraStyle: 'top-down',
+  setting: 'cyberpunk-metro',
+  loopStyle: 'wave-survival',
+  audioStyle: 'synthwave-retro',
+  physicsModel: 'topdown-steering',
+  playerMode: 'solo-campaign',
+  difficultyCurve: 'arcade-steep',
+  worldGen: 'arena-single',
+  hudStyle: 'arcade-marquee',
+  tone: 'arcade-kinetic',
+  lightingMood: 'neon-night',
+  metaProgression: 'meta-currency-shop',
+  pacing: 'brisk-arcade',
+  controlScheme: 'twin-stick-aim',
+  colorPaletteMood: 'style-native',
+  failStateStyle: 'checkpoint-retry',
+  combatStyle: 'projectile-ranged',
+  aiBehavior: 'swarm-flocking',
+  vfxDensity: 'juicy-arcade',
+  sessionLength: 'arcade-10min',
+  economyModel: 'score-multiplier-chain',
+  narrativeDelivery: 'none-pure-arcade',
+  physicsFeel: 'snappy-instant',
+  cameraJuice: 'punched-impact-shake',
+  progressionCurve: 'exponential-power-fantasy',
+  worldScale: 'compact-arena',
+  soundMix: 'punchy-sfx-forward',
+  uiDensity: 'balanced-arcade-bar',
+  accessibilityPreset: 'standard',
+  proceduralAudioFoley: 'sci-fi-laser-synth',
+  animationStyle: 'smooth-60fps',
+  scoringStructure: 'survival-time-waves',
+  touchLayout: 'dual-stick',
+  musicMood: 'synthwave-pulse',
+  quality: 'polished',
+  target: 'demo',
+  languages: ['en'],
+  viewport: { width: 1280, height: 720, orientation: 'landscape' },
+  howToPlay: [
+    'Hold Left Click or Space to fire Arcane Bolts at the cursor; nearby enemies trigger an automatic close-range blade slash that pierces sentinel shields.',
+    'Press Shift to dash with brief invulnerability frames — burst out of the red and amber warning rings before they detonate.',
+    'Collect crystal shards to charge the Overdrive gauge; press E or Right-Click at full charge to unleash chain lightning and a shield pulse.',
+    'Keep enemies off the golden Sanctuary Core: standing within its emerald ring also slowly heals your vanguard.',
+  ],
+  controlsHint: [
+    { action: 'Move', keys: 'WASD / Arrows / Left Stick' },
+    { action: 'Aim & Fire', keys: 'Mouse + Left Click / Space / Right Trigger' },
+    { action: 'Blade Slash', keys: 'Q / C / Auto when close' },
+    { action: 'Dash (i-frames)', keys: 'Shift / Gamepad A' },
+    { action: 'Overdrive', keys: 'E / Right-Click / Gamepad Y' },
+  ],
+  strings: {
+    en: {
+      coreIntegrity: 'Sanctuary Core',
+      vanguard: 'Arcane Vanguard',
+      sanctuary: 'Aether Bastion',
+      overdrive: 'Overdrive',
+      ready: 'Ready',
+      dash: 'Dash',
+      dashCool: 'Cooldown',
+      hintMove: 'Move',
+      hintAim: 'Fire',
+      hintSlash: 'Slash',
+      hintDash: 'Dash',
+      hintOverdrive: 'Overdrive',
+    },
+  },
+} satisfies GameMeta;
+
+const audio = createBastionAudio();
+
+export const cartridge = defineGame({
+  meta: META,
+  actions: {
+    left: { keys: ['ArrowLeft', 'KeyA'], moveAxis: 'left' },
+    right: { keys: ['ArrowRight', 'KeyD'], moveAxis: 'right' },
+    up: { keys: ['ArrowUp', 'KeyW'], moveAxis: 'up' },
+    down: { keys: ['ArrowDown', 'KeyS'], moveAxis: 'down' },
+    fire: { keys: ['Space'], mouseButtons: [0], gamepadButtons: [7, 2], touchButton: { label: 'FIRE', slot: 1 } },
+    slash: { keys: ['KeyQ', 'KeyC'], gamepadButtons: [1], touchButton: { label: 'SLASH', slot: 2 } },
+    dash: { keys: ['ShiftLeft', 'ShiftRight'], gamepadButtons: [0], touchButton: { label: 'DASH', slot: 0 } },
+    overdrive: { keys: ['KeyE'], gamepadButtons: [3], touchButton: { label: 'OD', slot: 3 } },
+  },
+  gallery: [
+    { id: 'hero', label: 'Arcane Vanguard Hero', category: 'hero', scene: 'gallery:hero' },
+    { id: 'wisp', label: 'Swarm Wisp', category: 'enemy', scene: 'gallery:wisp' },
+    { id: 'sentinel', label: 'Shielded Sentinel', category: 'enemy', scene: 'gallery:sentinel' },
+    { id: 'brute', label: 'Mortar Brute', category: 'enemy', scene: 'gallery:brute' },
+    { id: 'warden', label: 'Storm Warden Mini-Boss', category: 'boss', scene: 'gallery:warden' },
+    { id: 'core', label: 'Sanctuary Core', category: 'prop', scene: 'gallery:core' },
+    { id: 'shard', label: 'Crystal Shard', category: 'prop', scene: 'gallery:shard' },
+    { id: 'heal', label: 'Heal Relic', category: 'prop', scene: 'gallery:heal' },
+    { id: 'bolt', label: 'Arcane Bolt + Muzzle Flash', category: 'vfx', scene: 'gallery:bolt' },
+    { id: 'slash', label: 'Blade Slash Arc', category: 'vfx', scene: 'gallery:slash' },
+    { id: 'hit', label: 'Hit Sparks + Popup', category: 'vfx', scene: 'gallery:hit' },
+    { id: 'blast', label: 'Death Blast + Shockwave', category: 'vfx', scene: 'gallery:blast' },
+    { id: 'dash', label: 'Dash Afterimage Trail', category: 'vfx', scene: 'gallery:dash' },
+    { id: 'telegraph', label: 'Attack Warning Telegraph', category: 'vfx', scene: 'gallery:telegraph' },
+    { id: 'pickup', label: 'Pickup Burst + Heal Aura', category: 'vfx', scene: 'gallery:pickup' },
+    { id: 'overdrive', label: 'Overdrive Lightning + Shield', category: 'vfx', scene: 'gallery:overdrive' },
+  ],
+  createWorld: createBastionWorld,
+  stepWorld: stepBastionWorld,
+  botInput: (world, out, ctx) => runBastionBot(world, out, ctx.skill),
+  inspect: inspectBastionWorld,
+  setupRenderer: setupBastionRenderer2D,
+  render: (world, frame, renderer, events) => { if (renderer) renderBastion2D(world, frame, renderer, events); },
+  disposeRenderer: (renderer) => renderer?.stage.dispose(),
+  mountHud: mountBastionHud,
+  visualMetrics: (_world, renderer) => renderer?.stage.getVisualMetrics() ?? {},
+  onAudio: (events, ad, world) => {
+    if (world.galleryFocus !== null) return;
+    // Layered synthwave scoring: custom FM/sfx/music layer.
+    audio.onEvents(events, ad, world);
+  },
+  lifecycle: {
+    onGameplayStart: () => audio.reset(),
+  },
+});

@@ -10,7 +10,7 @@
 node tools/new-game.mjs <slug> --title "<Title>" --genre-id action-survivor --art neon-cyber --mode 2d --quality polished --target demo --clean --vfx-queries "muzzle flash,sword slash,hit spark,damage number,red explosion,warning telegraph ring,coin pickup,lightning strike,shield bubble,heal aura,dash trail"
 ```
 
-*(For `polished` and `flagship` games, `new-game.mjs` automatically binds sensible genre defaults even if `--vfx-queries` is omitted; pass `--no-vfx` to opt out.)*
+*(OpenVFX is always auto-bound by `new-game.mjs` using sensible genre defaults even when `--vfx-queries` is omitted.)*
 
 To bind or swap effects on an existing game in ONE batch command (up to 50 queries):
 

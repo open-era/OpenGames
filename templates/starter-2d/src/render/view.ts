@@ -210,6 +210,11 @@ export function renderStarter2D(
   if (showHero) {
     drawArticulatedHero(stage, w, pal, frame.time);
   }
+  if (w.galleryFocus === 'all') {
+    stage.vfx.showcase([
+      { effect: 'pickup.coin', x: w.orbs[0]?.x ?? WORLD_W * 0.5, y: (w.orbs[0]?.y ?? WORLD_H * 0.5) - 18, options: { scale: 0.75, colors: pal.pickupCyan } },
+    ], frame.time);
+  }
 
   stage.endFrame(frame);
 }

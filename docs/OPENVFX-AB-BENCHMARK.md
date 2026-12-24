@@ -54,19 +54,45 @@ For maximum efficiency and studio quality on any new OpenGames title using OpenV
 
 ---
 
-## 4. Recommended Enhancements for the OpenVFX Project (`https://openvfx.ai/`)
+## 4. Cross-Repo Enhancements Implemented & Shipped
 
-Empirical improvements for the companion OpenVFX repo/website/MCP that will make OpenGames + OpenVFX even faster, smaller, and higher quality:
+All five empirical enhancements from Sections 1–3 have been implemented and shipped across **OpenVFX** (`ef2677c`), **OpenVFX-site** (`df77fa9`), and **OpenGames**:
 
-1. **Host-Scoped Slim Runtime Bundles (`openvfx-opengames2d.js`, `openvfx-opengames3d.js`, `openvfx-canvas2d.js`)**:
-   - Currently `https://openvfx.ai/registry/dist/v0/openvfx.js` is **488 KB** because it bundles all 12 hosts (Phaser, Pixi, Three, Overlay, Sound, Canvas2D) plus the keyword find engine.
-   - Shipping slim per-host bundles (~80–120 KB) will cut OpenGames single-file OpenVFX HTML builds from **957 KB** down to **~520 KB** — matching or beating hand-coded Arm A (`541.7 KB`)!
-2. **Server-Side Ranking Filters & Inline Compact Specs on `/api/search` & MCP `find_effects`**:
-   - Add optional query params / MCP arguments: `preferApproved=true`, `context=combat|ambient|ui` (downranking unrelated novelty props like `trail.luggage-afterimages`), and `detail=compact` (returning `use`, `duration`, `params`, `variants`, and `peakAgeSec` inline in the search response).
-   - Eliminates the extra parallel `/registry/effects/<id>.json` fetches and guarantees 100% single-RTT discovery in both HTTP API and MCP.
-3. **Authored `peakAgeSec` Metadata Per Effect**:
-   - Exposing `peakAgeSec` (e.g., `slash.arc: 0.12`, `lightning.strike: 0.14`, `explosion.blast: 0.28`) on every effect definition lets `StageVfx.showcase(...)` and screenshot tools jump straight to the exact authored peak frame on any effect with zero trial-and-error.
-4. **Single-URL Multi-Effect Bundle Endpoint (`GET /api/bundle?host=opengames2d&ids=a.b,c.d,...`)**:
-   - Lets `--cdn` builds emit **1 `<script>` tag** (and `build.mjs` make 1 cached HTTP request) instead of 13 separate script fetches.
-5. **Optional `backdropLiftCap` / `flashMax` on High-Energy Effects (`lightning.strike`)**:
-   - In tight-bloom dark HDR arenas, `lightning.strike`'s peak frame lifts global viewport luminance (`meanLuma` `54 → 87`). An optional subtle flash clamp preserves deep obsidian contrast during boss/overdrive storms.
+1. **Host-Scoped Slim Runtime Bundles (`openvfx-opengames2d.js`, `openvfx-canvas2d.js`, `openvfx-opengames3d.js`)**:
+   - Shipped in OpenVFX (`openvfx-opengames2d.js` 312.7 KB / 117.3 KB gz, **-36%** vs full `openvfx.js`) and preferred by default in `tools/build.mjs` inline builds with automatic fallback to `openvfx.js`.
+2. **Server-Side Ranking Filters & Inline Compact Specs (`/api/search` & MCP `find_effects`)**:
+   - Added `preferApproved`, `domain`, `detail=compact`, `host=opengames2d`, and `GET /api/bundle?host=...&ids=...` on `openvfx.ai`.
+3. **Authored `peakAgeSec` Metadata + `PlayOptions.anchor` + `Styling.flashMax`**:
+   - Authored `peakAgeSec` on showcase effects and wired `StageVfx.showcase`, `StageVfx.track`, `StageVfx.popup`, and `meta.titleLayout` into OpenGames.
+4. **Sole Built-In OpenVFX Pipeline**:
+   - `tools/new-game.mjs` always auto-binds & prewarms OpenVFX by default (`--clean --vfx-queries` or genre defaults) and `tools/build.mjs` deduplicates `engine/vfx/` against `globalThis.OpenVFX` automatically.
+
+---
+
+## 5. Cross-Model 3-Way Validation (`deepseek-v4.1-flash` via `claude -p`)
+
+To verify generalization across a completely different LLM architecture and isolate the value of **both OpenGames and OpenVFX**, we ran a controlled **3-way comparison** on the exact same *Aether Bastion* specification using **`deepseek-v4.1-flash`** (`claude -p --model deepseek-v4.1-flash`):
+
+- **DS-0 (No OpenGames, No OpenVFX)**: Isolated empty workspace with zero `AGENTS.md`, zero `@engine`, zero `tools/*`, and zero OpenVFX — built a standalone single-file HTML5 game, bundler, audio synth, texture baker, manual VFX engine, and custom CDP test suite completely from scratch.
+- **DS-A (OpenGames Only, No OpenVFX)**: `games/aether-bastion-ds-a/` — OpenGames engine + 20-stage `review.mjs` gate, zero OpenVFX (`702` LOC manual `src/render/fx.ts`).
+- **DS-B1 (OpenGames + OpenVFX, soft prompt)**: Cancelled at Turn 176 / 2h35m — revealed a critical cross-model behavioral insight: unlike Gemini, DeepSeek took `"ZERO tsc errors on Pass 1"` literally and fell into a 176-turn `sed`/`grep` loop pre-reading `engine/**`, `tools/**`, and `.cache/openvfx/*.js` before writing line 1.
+- **DS-B2 (OpenGames + OpenVFX + Anti-Exploration Rule)**: `games/aether-bastion-ds-b2/` — added an explicit rule forbidding `engine/**` / `tools/**` / `.cache/**` pre-reads in favor of `docs/QUICKREF.md` + `docs/OPENVFX.md` + compiler-driven fixes.
+
+### 3-Way DeepSeek 4-Pillar Results (Quality, Tokens, Cost, Time)
+
+| Arm (`deepseek-v4.1-flash`) | **Blind Critic Verdict** | **Composite Quality** | **VFX Craft** | **Actor & World** | **HUD & Title** | **Progression** | **Gate** | **Total Tokens** | **Uncached In / Cache / Out** | **Weighted Cost** | **Reported USD** | **Wall Time** | **Turns** |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **DS-0** *(No OpenGames, No OpenVFX)* | `REJECT` *(2 fails + N/A)* | **8.08 / 10** | 7.2 | **8.8** | **8.0** | **8.3** | Custom 40/40 | 38,924,133 | 1.03M / 37.50M / 395K | 6,751,098 | **$19.78** | 112.8 min | 276 |
+| **DS-A** *(OpenGames Only, No OpenVFX)* | `REJECT` *(5 fails)* | 4.65 / 10 | 4.2 | 5.0 | 5.4 | 4.0 | **20/20 PASS** | 34,181,204 | 323K / 33.37M / 484K | 6,079,738 | **$17.64** | 96.0 min | 169 |
+| **DS-B2** *(OpenGames + Built-In OpenVFX)* | `REJECT` *(4 fails)* | **6.05 / 10** | **7.6 (#1!)** | 6.3 | 5.1 | 5.2 | **20/20 PASS** | **5,525,522** | **132K / 5.24M / 149K** | **1,401,826** | **$4.56** | **27.2 min** | **102** |
+| **DS-B2 vs. DS-0** | — | -2.03 *(polish gaps)* | **+0.4 (#1)** | -2.5 | -2.9 | -3.1 | 20-stage vs custom | **-85.8%** | **-87% / -86% / -62%** | **-79.2%** | **-77.0% (4.3× cheaper)** | **-75.9%** | **-63.0%** |
+| **DS-B2 vs. DS-A** | — | **+1.40 (+30%)** | **+3.4 (+81%)** | **+1.3** | -0.3 | **+1.2** | **20/20 PASS** | **-83.8%** | **-59% / -84% / -69%** | **-76.9%** | **-74.2% (3.9× cheaper)** | **-71.7%** | **-39.6%** |
+
+### Key Cross-Model Takeaways (Baked Into OpenGames Rules)
+
+1. **OpenGames + OpenVFX Cuts DeepSeek Cost by 3.9×–4.3× and Wins #1 VFX Craft**:
+   - **DS-B2** cut total tokens by **-85.8%** vs raw scratch (`DS-0`) and **-83.8%** vs OpenGames-without-OpenVFX (`DS-A`), cut cost from **$19.78 / $17.64 → $4.56**, cut wall-clock time by **-72% to -76%**, passed all **20/20** automated verification stages, and scored **#1 in VFX Craft (`7.6 / 10`)** — beating even the $19.78 hand-built DS-0 (`7.2`) and crushing DS-A (`4.2`).
+2. **Anti-Exploration Rule Is Mandatory for Reasoning Models**:
+   - Forbidding pre-reads of `engine/**`, `tools/**`, `docs/API.md`, and `.cache/**` (added to `AGENTS.md` and `opengames-kickoff/SKILL.md`) prevented DS-B1's 176-turn exploration spiral and unlocked DS-B2's 4.3× cost reduction.
+3. **Why DS-0 Scored Higher on Actor/Title Polish (and How OpenGames Closes the Gap)**:
+   - Blind critic analysis showed DS-B2 lost points specifically to (a) untinted bright `runestone-slate` floor (`meanLuma: 73.6`), (b) raw camelCase `ctx.t(...)` keys not registered in `meta.i18n`, (c) 2 bot restarts hiding the Storm Warden boss in `film-3min.png`, and (d) leaving the default engine title card instead of staging a bespoke vista — all four guardrails are now baked into `AGENTS.md` and `docs/QUICKREF.md` (where Gemini B6 already achieves **8.68 / 10, 12/12 `APPROVE`**, beating DS-0's 8.08 / 10 at a fraction of the tokens).
