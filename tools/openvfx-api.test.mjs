@@ -327,5 +327,21 @@ test('scaffoldNewGame with clean: true removes starter placeholder render files'
 
   const defaultQueries = defaultVfxQueriesForBlueprint({ genreId: 'action-survivor', genreProfile: 'avatar-action' });
   assert.ok(defaultQueries.includes('muzzle flash'));
+  assert.ok(defaultQueries.includes('damage number'));
   assert.ok(defaultQueries.includes('shield bubble'));
+
+  // Default inline build automatically prefers slim host runtime when available (without explicit flag)
+  const slimDir = await mkdtemp(path.join(tmpdir(), 'og-default-slim-'));
+  t.after(() => rm(slimDir, { recursive: true, force: true }));
+  const slimGames = path.join(slimDir, 'games');
+  scaffoldNewGame({ slug: 'default-slim-demo', mode: '2d', archetype: 'blank', gamesDir: slimGames, writeCatalog: false });
+  await bindGameVfx('default-slim-demo', { gamesDir: slimGames, ids: ['pickup.coin'], prewarm: false, detail: false });
+  await buildGame('default-slim-demo', {
+    gamesDir: slimGames,
+    vfxCacheDir: path.join(slimDir, 'cache'),
+    vfxFetchImpl: async (url) => ({ ok: true, status: 200, text: async () => `/* auto-slim ${url} */` }),
+    updateCatalog: false,
+  });
+  const autoSlimHtml = await readFile(path.join(slimGames, 'default-slim-demo', 'dist', 'index.html'), 'utf8');
+  assert.match(autoSlimHtml, /data-openvfx="https:\/\/openvfx\.ai\/registry\/dist\/v0\/openvfx-opengames2d\.js"/);
 });

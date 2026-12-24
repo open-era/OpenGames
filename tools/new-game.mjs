@@ -43,26 +43,26 @@ const ARCHETYPES = Object.freeze(['action', 'pointer', 'blank']);
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const CLEAN_STARTER_RENDER_FILES = Object.freeze(['src/render/sprites.ts', 'src/render/view.ts']);
 
-/** Choose sensible default OpenVFX queries for a scaffolded game blueprint (`--vfx-api`). */
+/** Choose sensible default OpenVFX queries for a scaffolded game blueprint (`--vfx-api` / default on `polished` & `flagship`). */
 export function defaultVfxQueriesForBlueprint(blueprint) {
   const genreId = String(blueprint?.genre ?? blueprint?.genreId ?? '').toLowerCase();
   const profile = String(blueprint?.genreProfile ?? '').toLowerCase();
   if (profile === 'platformer' || /(?:platformer|metroidvania|runner)/.test(genreId)) {
-    return ['jump dust puff', 'dash trail', 'sword slash', 'hit spark', 'coin pickup', 'explosion', 'checkpoint glow', 'heal aura'];
+    return ['jump dust puff', 'dash trail', 'sword slash', 'hit spark', 'damage number', 'coin pickup', 'explosion', 'checkpoint glow', 'heal aura'];
   }
   if (profile === 'pointer-puzzle' || /(?:puzzle|match|card|board|tetris|solitaire|chess|mahjong|word)/.test(genreId)) {
-    return ['sparkle burst', 'magic ring', 'combo flash', 'confetti celebration', 'glow aura', 'coin pickup', 'tile shatter', 'warning pulse'];
+    return ['sparkle burst', 'magic ring', 'combo flash', 'damage number', 'confetti celebration', 'glow aura', 'coin pickup', 'tile shatter', 'warning pulse'];
   }
   if (profile === 'tactical-strategy' || /(?:strategy|tower-defense|tactics|rts|4x|autobattler|city-builder)/.test(genreId)) {
-    return ['muzzle flash', 'explosion', 'lightning strike', 'warning ring', 'shield bubble', 'heal aura', 'hit spark', 'magic beam'];
+    return ['muzzle flash', 'explosion', 'lightning strike', 'warning ring', 'damage number', 'shield bubble', 'heal aura', 'hit spark', 'magic beam'];
   }
   if (profile === 'physics-builder' || /(?:racing|driving|flight|physics|builder|sandbox|rally|drift)/.test(genreId)) {
     return ['boost flame', 'dust puff', 'spark shower', 'explosion', 'warning ring', 'checkpoint glow', 'coin pickup', 'smoke trail'];
   }
   if (profile === 'narrative-rpg' || /(?:rpg|dungeon|adventure|visual-novel|souls)/.test(genreId)) {
-    return ['sword slash', 'fireball', 'heal aura', 'shield bubble', 'magic portal', 'hit spark', 'coin pickup', 'level up burst'];
+    return ['sword slash', 'fireball', 'damage number', 'heal aura', 'shield bubble', 'magic portal', 'hit spark', 'coin pickup', 'level up burst'];
   }
-  return ['muzzle flash', 'sword slash', 'hit spark', 'explosion', 'dash trail', 'warning ring', 'coin pickup', 'heal aura', 'lightning strike', 'shield bubble'];
+  return ['muzzle flash', 'sword slash', 'hit spark', 'damage number', 'explosion', 'dash trail', 'warning ring', 'coin pickup', 'heal aura', 'lightning strike', 'shield bubble'];
 }
 
 function fail(code, message, suggestedFix = '') {
@@ -285,6 +285,7 @@ function formatScaffoldText(d) {
   } else if (d.vfxError) {
     lines.push(`[vfx] Auto-bind skipped/failed: ${d.vfxError}`);
   }
+  lines.push('Next: read docs/QUICKREF.md + docs/OPENVFX.md -> author with stage.vfx.play/cue/track/popup/showcase -> verify via audit/sim/build/gallery/snap -> review.mjs + opengames-critic.');
   return lines.join('\n');
 }
 
@@ -319,9 +320,15 @@ async function main() {
     const rawVfxQueries = typeof args['vfx-queries'] === 'string'
       ? args['vfx-queries'].split(',').map((s) => s.trim()).filter(Boolean)
       : [];
+    const autoBindVfx = !args['no-vfx'] && (
+      rawVfxQueries.length > 0 ||
+      Boolean(args['vfx-api']) ||
+      res.quality === 'polished' ||
+      res.quality === 'flagship'
+    );
     const vfxQueries = rawVfxQueries.length > 0
       ? rawVfxQueries
-      : (args['vfx-api'] ? defaultVfxQueriesForBlueprint(res) : []);
+      : (autoBindVfx ? defaultVfxQueriesForBlueprint(res) : []);
     if (vfxQueries.length > 0) {
       try {
         const bound = await bindGameVfx(res.slug, {

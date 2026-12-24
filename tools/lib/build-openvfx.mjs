@@ -110,11 +110,13 @@ export async function buildOpenVfxScriptsHtml(meta, opts = {}) {
 
   const configuredRuntime = typeof vfx.runtime === 'string' && vfx.runtime.trim() ? vfx.runtime.trim() : OPENVFX_RUNTIME_URL;
   const slimCandidate = hostRuntimeUrl(meta?.mode);
-  const wantSlim = Boolean(opts.preferSlimRuntime || vfx.slim) && configuredRuntime === OPENVFX_RUNTIME_URL && slimCandidate !== OPENVFX_RUNTIME_URL;
+  const canSlim = configuredRuntime === OPENVFX_RUNTIME_URL && slimCandidate !== OPENVFX_RUNTIME_URL;
+  const wantSlimCdn = Boolean(opts.preferSlimRuntime || vfx.slim) && canSlim;
+  const wantSlimInline = (opts.preferSlimRuntime !== false && vfx.slim !== false) && canSlim;
   const effectScripts = Array.from(scriptUrls).filter((u) => u !== configuredRuntime && u !== slimCandidate);
 
   if (useCdn) {
-    const runtimeUrl = wantSlim ? slimCandidate : configuredRuntime;
+    const runtimeUrl = wantSlimCdn ? slimCandidate : configuredRuntime;
     const ordered = [runtimeUrl, ...effectScripts];
     return {
       html: ordered.map((u) => `<script src="${escapeHtml(u)}"></script>`).join('\n'),
@@ -122,10 +124,10 @@ export async function buildOpenVfxScriptsHtml(meta, opts = {}) {
     };
   }
 
-  // Inline mode: try host-scoped slim runtime when requested (with automatic fallback to `openvfx.js` on HTTP 404 / fetch error)
+  // Inline mode: prefer host-scoped slim runtime by default (automatically falling back to `openvfx.js` on HTTP 404 / fetch error)
   let runtimeUrl = configuredRuntime;
   let runtimeCode;
-  if (wantSlim) {
+  if (wantSlimInline) {
     try {
       const res = await fetchCachedOpenVfxScript(slimCandidate, fetchOpts);
       runtimeUrl = slimCandidate;

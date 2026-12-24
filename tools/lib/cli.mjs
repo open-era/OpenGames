@@ -41,7 +41,9 @@ const BOOL_FLAGS = new Set([
   'random',
   'clean',
   'vfx-api',
+  'no-vfx',
   'slim',
+  'full-runtime',
   'mcp',
   'no-prewarm',
 ]);

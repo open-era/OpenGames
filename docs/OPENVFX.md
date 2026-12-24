@@ -2,23 +2,31 @@
 
 [OpenVFX](https://openvfx.ai/) powers all three OpenGames stages (`Stage2D`, `StageCanvas2D`, `Stage3D`) via its **Website API** (`https://openvfx.ai/api/search`, `https://openvfx.ai/registry/dist/v0/...`) and **MCP Server** (`https://openvfx.ai/mcp`, configured in [`.mcp.json`](../.mcp.json)). Never vendor large effect files into git — bind compact URLs into `games/<slug>/game.json` so `tools/build.mjs` bundles ONLY the requested effects (and deduplicates the runtime automatically).
 
-## 1. One-Command Discovery & Binding (Zero Repo Bloat)
+## 1. One-Command Turn-1 Bootstrap & Binding (Zero Repo Bloat)
 
-Run **ONE** batch command with ALL effect descriptions your game needs (up to 50 queries):
+**Best practice (single Turn-1 command)**: Read [`docs/QUICKREF.md`](./QUICKREF.md) + this file, then scaffold, clean unused starter render files, bind all OpenVFX effects, AND prewarm `.cache/openvfx/` in ONE command:
 
 ```sh
-node tools/vfx.mjs bind <slug> "sword slash" "red explosion" "warning telegraph ring" "coin pickup" "lightning strike" "shield bubble" "heal aura" "dash trail"
+node tools/new-game.mjs <slug> --title "<Title>" --genre-id action-survivor --art neon-cyber --mode 2d --quality polished --target demo --clean --vfx-queries "muzzle flash,sword slash,hit spark,damage number,red explosion,warning telegraph ring,coin pickup,lightning strike,shield bubble,heal aura,dash trail"
+```
+
+*(For `polished` and `flagship` games, `new-game.mjs` automatically binds sensible genre defaults even if `--vfx-queries` is omitted; pass `--no-vfx` to opt out.)*
+
+To bind or swap effects on an existing game in ONE batch command (up to 50 queries):
+
+```sh
+node tools/vfx.mjs bind <slug> --replace "sword slash" "red explosion" "warning telegraph ring" "coin pickup" "lightning strike" "shield bubble" "heal aura" "dash trail"
 ```
 
 This single call:
-1. Queries `https://openvfx.ai/api/search` (preferring `approved` matches),
+1. Queries `https://openvfx.ai/api/search` (preferring `approved` matches and filtering novelty props),
 2. Fetches each matched effect's `use`, `timing`, `duration`, `params`, and `variants` in parallel (so you NEVER need extra `api-info` calls or to read `engine/vfx/core/types.ts`!),
-3. Writes ONLY a tiny `vfx` URL manifest into `games/<slug>/game.json`!
+3. Prewarms the runtime and effect dist scripts in gitignored `.cache/openvfx/` and writes ONLY a compact `vfx` URL manifest into `games/<slug>/game.json`!
 
 Alternative commands:
 - `node tools/vfx.mjs bind <slug> --ids explosion.blast,slash.arc,impact.fracture-countdown` (bind exact IDs directly)
 - `node tools/vfx.mjs api-search "<q1>" "<q2>" --mcp` / `api-info <id> --mcp` (via MCP `find_effects` / `get_effect`)
-- `node tools/build.mjs <slug>` (caches dist scripts in gitignored `.cache/openvfx/` and inlines into offline single-file `dist/index.html`; pass `--cdn` for external `<script src="https://openvfx.ai/...">` tags)
+- `node tools/build.mjs <slug>` (deduplicates `engine/vfx/` against `globalThis.OpenVFX` and automatically prefers the host-scoped slim runtime `openvfx-opengames2d.js` / `openvfx-canvas2d.js` / `openvfx-opengames3d.js` with fallback to `openvfx.js`; pass `--full-runtime` to force full runtime or `--cdn` for external `<script src="https://openvfx.ai/...">` tags)
 
 ## 2. Zero-Exploration `StageVfx` TypeScript Cheat Sheet
 

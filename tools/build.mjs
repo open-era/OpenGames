@@ -274,7 +274,7 @@ export async function buildGame(slug, opts = {}) {
 
   const vfxBundle = await buildOpenVfxScriptsHtml(meta, {
     cdn: Boolean(opts.cdn),
-    preferSlimRuntime: Boolean(opts.preferSlimRuntime),
+    preferSlimRuntime: opts.preferSlimRuntime,
     vfxCacheDir: opts.vfxCacheDir,
     vfxFetchImpl: opts.vfxFetchImpl,
   });
@@ -314,6 +314,7 @@ async function main() {
     failResult('MISSING_TARGET', 'Usage: node tools/build.mjs [<slug>|--all] [--dev] [--split] [--out dist/index.html] [--json]', 'Pass a game <slug> or --all.', {}, isJson);
   }
   try {
+    const preferSlimRuntime = args['full-runtime'] ? false : (args.slim ? true : undefined);
     if (args.all) {
       const slugs = listGames();
       const builds = [];
@@ -322,7 +323,7 @@ async function main() {
           dev: Boolean(args.dev),
           split: Boolean(args.split),
           cdn: Boolean(args.cdn),
-          preferSlimRuntime: Boolean(args.slim),
+          preferSlimRuntime,
           updateCatalog: false,
         }));
       }
@@ -335,7 +336,7 @@ async function main() {
       dev: Boolean(args.dev),
       split: Boolean(args.split),
       cdn: Boolean(args.cdn),
-      preferSlimRuntime: Boolean(args.slim),
+      preferSlimRuntime,
       out: typeof args.out === 'string' ? args.out : undefined,
     });
     emitResult(res, isJson, (d) => `[build] ${d.slug} -> ${d.outFile} (${d.kb} KB, ${d.gzipKb} KB gzip)`);
