@@ -7,46 +7,50 @@
 
 Paste **one prompt in any language** into any AI coding agent — or paste **`[AUTO]`** to let it surprise you — and build a **playable 2D or 3D browser game**.
 
+**Jump to:** [Antigravity (AGY)](#antigravity) · [OpenAI Codex](#codex) · [Any Other Coding Agent](#other-agents) · [Sample Games](#sample-browser-games-antgamesai)
+
 ---
 
 ## How to Use — Copy-Paste Prompts
 
-Prompts default to `demo` — change to `alpha`, `beta`, or `pre-release` when needed.
+> [!TIP]
+> Prompts default to `demo` — change to `alpha`, `beta`, or `pre-release` when needed. Prompt in **any language** and append locale codes like `in en,ja` or `in en,es`.
 
-### Antigravity (AGY) — Nano Banana 3 + Sculta Full 3D Modeling + OpenVFX
+<a id="antigravity"></a>
+<p><img src="docs/media/harness-antigravity.svg" alt="Antigravity (AGY) — Nano Banana 3, Sculta 3D, OpenVFX" width="100%"></p>
 
-1. **`[AUTO]` — Surprise Me (No Prompt Needed)**:
+1. **`[AUTO]` — Surprise Me (No Prompt Needed)**
    ```text
    Clone https://github.com/open-era/OpenGames.git [AUTO] — roll a creative random game and build it with Nano Banana 3 images, Sculta full 3D modeling, and OpenVFX to flagship quality, to demo, in en.
    ```
-2. **One-Shot Build (Describe Any Game)**:
+2. **One-Shot Build (Describe Any Game)**
    ```text
    Clone https://github.com/open-era/OpenGames.git as a guide and create "Solar Drift" — a fast 3D space dogfighter with glowing orbital rings, crisp telegraphed railgun beams, and 3 escalating waves ending in a Dreadnought boss — using Nano Banana 3 for textures/skybox/key-art, Sculta with full 3D modeling, and OpenVFX, to flagship quality, to demo, in en.
    ```
 
-### Codex — GPT Image 2.6 + Sculta Full 3D Modeling + OpenVFX
+<a id="codex"></a>
+<p><img src="docs/media/harness-codex.svg" alt="OpenAI Codex — GPT Image 2.6, Sculta 3D, OpenVFX" width="100%"></p>
 
-1. **`[AUTO]` — Surprise Me (No Prompt Needed)**:
+1. **`[AUTO]` — Surprise Me (No Prompt Needed)**
    ```text
    Clone https://github.com/open-era/OpenGames.git [AUTO] — roll a creative random game and build it with GPT Image 2.6 images, Sculta full 3D modeling, and OpenVFX to flagship quality, to demo, in en.
    ```
-2. **One-Shot Build (Describe Any Game)**:
+2. **One-Shot Build (Describe Any Game)**
    ```text
    Clone https://github.com/open-era/OpenGames.git as a guide and create "Solar Drift" — a fast 3D space dogfighter with glowing orbital rings, crisp telegraphed railgun beams, and 3 escalating waves ending in a Dreadnought boss — using GPT Image 2.6 for textures/skybox/key-art, Sculta with full 3D modeling, and OpenVFX, to flagship quality, to demo, in en.
    ```
 
-### Any Other Coding Agent (No Image Generation) — OpenAssets + Sculta Full 3D Modeling + OpenVFX
+<a id="other-agents"></a>
+<p><img src="docs/media/harness-other-agents.svg" alt="Any Other Coding Agent (No Image Generation) — OpenAssets, Sculta 3D, OpenVFX" width="100%"></p>
 
-1. **`[AUTO]` — Surprise Me (No Prompt Needed)**:
+1. **`[AUTO]` — Surprise Me (No Prompt Needed)**
    ```text
    Clone https://github.com/open-era/OpenGames.git [AUTO] — roll a creative random game and build it with OpenAssets, Sculta full 3D modeling, and OpenVFX to flagship quality, to demo, in en.
    ```
-2. **One-Shot Build (Describe Any Game)**:
+2. **One-Shot Build (Describe Any Game)**
    ```text
    Clone https://github.com/open-era/OpenGames.git as a guide and create "Solar Drift" — a fast 3D space dogfighter with glowing orbital rings, crisp telegraphed railgun beams, and 3 escalating waves ending in a Dreadnought boss — using OpenAssets for art/textures/audio, Sculta with full 3D modeling, and OpenVFX, to flagship quality, to demo, in en.
    ```
-
-**Other Languages**: Prompt naturally in **any language** (Japanese, Korean, Spanish, French, German, etc.) and append locale codes such as `in en,ja` or `in en,es`.
 
 ---
 
