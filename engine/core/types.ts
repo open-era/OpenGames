@@ -54,7 +54,7 @@ export type SfxPresetId =
 
 export type QualityTier = 'low' | 'medium' | 'high' | 'ultra';
 export type CraftBar = 'prototype' | 'polished' | 'flagship';
-export type TargetScope = 'demo' | 'production';
+export type TargetScope = 'demo' | 'alpha' | 'beta' | 'pre-release' | 'production';
 export type ActiveDevice = 'keyboard' | 'mouse' | 'gamepad' | 'touch';
 
 export type EntityTag = 'player' | 'enemy' | 'pickup' | 'goal' | 'hazard' | 'solid' | 'projectile' | 'prop';

@@ -7,8 +7,8 @@ license: MIT
 # OpenGames Scale — Multi-World Campaigns, Blender/PBR Assets & Parallel Subagents
 
 Use this skill (and `docs/SCALING.md`) whenever:
-- The user requested **`target: production`** (build & prove Stage 1 Demo FIRST, then **continue automatically without stopping** through Stages 2 → 4!), or
-- You are crafting `polished` / `flagship` custom 2D/3D/audio assets, multi-world `ContentRegistry` campaigns, multi-phase bosses, versioned saves, and parallel subagent worktrees.
+- The user requested **`target: alpha`**, **`beta`**, **`pre-release`**, or **`production`** (prove the playable slice first, then advance cleanly through the target milestone gates!), or
+- You are promoting an existing `demo` step-by-step via `node tools/promote.mjs <slug> --to <alpha|beta|pre-release|production> --json` to add multi-world `ContentRegistry` campaigns, multi-phase bosses, versioned saves, multi-language i18n, and parallel subagent worktrees.
 
 ## 1. Headless Blender & Procedural Art Pipeline (`blender.mjs`, `art.mjs`, `asset-norm.mjs`)
 
@@ -41,7 +41,7 @@ export const levelRegistry = createRegistry<LevelDef>('level')
   .register({ id: 'boss-core', title: 'Aegis Leviathan', waves: 1, isBoss: true, paletteShift: 2 });
 ```
 
-Route `ctx.scene` inside `createWorld(ctx: SimInitContext)` (`'gallery'` for pedestal inspection, or `levelRegistry.has(ctx.scene)` for direct biome/boss boot) and list every world + boss in `game.json` under `dev.tour` (`>= 3` stops required for `target: production`).
+Route `ctx.scene` inside `createWorld(ctx: SimInitContext)` (`'gallery'` for pedestal inspection, or `levelRegistry.has(ctx.scene)` for direct biome/boss boot) and list every world + boss in `game.json` under `dev.tour` (`>= 2` stops required for `alpha`; `>= 3` stops required for `beta`, `pre-release`, and `production`).
 
 ## 4. Parallel Subagent Scaling (`node tools/branch.mjs`)
 
@@ -56,8 +56,9 @@ Fan out multi-wave and multi-world work across parallel subagents without merge 
 3. Assign strictly disjoint module ownership (e.g., Worker A: `assets/` + `src/render/actors.ts`; Worker B: `src/content/levels/` + `src/sim/entities.ts`; Worker C: `src/ui/hud.ts` + `src/audio.ts`).
 4. Require every worker to pass `node tools/audit.mjs <slug> --json` and `node tools/sim.mjs <slug> --steps 1800 --bot --json` before merging with `node tools/branch.mjs merge <branch> --json` and `node tools/branch.mjs clean --json`.
 
-## 5. Stage 3 Hardening Bridge (`--sweep 100` + `SaveStore` + `i18n`)
+## 5. Milestone Promotion & Stage 3 Hardening Bridge (`promote.mjs` + `SaveStore` + `i18n` + `--sweep`)
 
 Before entering `opengames-publish`:
-- Wire versioned progression/unlock persistence in `src/persistence.ts` via `createSaveStore({ gameId, version, defaults, migrate })` or `createMetaSaveStore(gameId, metaProgression)` (28 schemas).
-- Run `node tools/sim.mjs <slug> --sweep 100 --steps 3600 --bot --json` and tune telegraph timings, spawn budgets, and multi-skill `botInput` (`ctx.skill`) until all 100 seeds complete with zero warnings, zero `NaN` states, and a clear 3-minute progression curve (`docs/HARDENING.md`).
+- Run `node tools/promote.mjs <slug> --to <alpha|beta|pre-release|production> --json` to update `game.json` (`target`, `stage`, `dev.tour`, `languages`) and inspect the readiness checklist for remaining gaps.
+- For **`beta`+**, wire versioned progression/unlock persistence in `src/persistence.ts` via `createSaveStore({ gameId, version, defaults, migrate })` or `createMetaSaveStore(gameId, metaProgression)` (28 schemas) and provide `>= 2` full UI locales (`en,zh` default).
+- Verify determinism across milestone sweeps (`check.mjs` runs 5 seeds for `alpha`, 10 for `beta`, and 20 for `pre-release`/`production`; run `node tools/sim.mjs <slug> --sweep 100 --steps 3600 --bot --json` for final hardening) until every seed finishes with zero warnings, zero `NaN` states, and a clear 3-minute progression curve (`docs/HARDENING.md`).

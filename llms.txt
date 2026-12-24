@@ -22,9 +22,11 @@ Ant Games (https://antgames.ai/) lists playable games. Use `node tools/antgames.
 
 ## Copy-Paste Prompt Modes
 
+- **Clear Target Milestones (`demo` | `alpha` | `beta` | `pre-release`, plus `production` alias)**:
+  Pick a clear goal up front — `demo` (playable vertical slice), `alpha` (multi-world core), `beta` (full campaign + save + languages), or `pre-release` (release candidate) — or evolve an existing game step-by-step via `node tools/promote.mjs <slug> --to <alpha|beta|pre-release|production> --json`.
 - **`[AUTO]` Surprise-Me Mode (Too Lazy to Prompt)**:
-  `Clone https://github.com/open-era/OpenGames.git [AUTO] — roll a creative random game from the matrix and build it to polished quality, to demo, in en.`
-  *(Skips all questions, runs `node tools/new-game.mjs --auto [--seed <n>] [--preview]` to roll a cohesive 36-axis matrix, invents a title & hook, and ships a verified demo.)*
+  `Clone https://github.com/open-era/OpenGames.git [AUTO] — roll a creative random game from the matrix and build it to polished quality, to demo|alpha|beta|pre-release, in en.`
+  *(Skips all questions, runs `node tools/new-game.mjs --auto [--seed <n>] [--preview]` to roll a cohesive 36-axis matrix, invents a title & hook, and ships a verified build.)*
 - **One-Shot Build (Natural Language — Any Language)**:
   Describe any game naturally in English, 中文, 日本語, Español, or any other language — **no need to match matrix IDs word-for-word**. OpenGames maps meaning semantically to the 36-axis matrix (or `custom`) and scaffolds requested locales (`--i18n en,zh,...`).
 - **Guided 5-Question Co-Design**:
@@ -37,6 +39,7 @@ Ant Games (https://antgames.ai/) lists playable games. Use `node tools/antgames.
 - [docs/MATRIX.md](https://github.com/open-era/OpenGames/blob/main/docs/MATRIX.md): 36-Axis Composable Game Matrix (100 art styles × 100 genres across 55 playbooks, 2D/Canvas2D/3D/custom renderers, `--auto`, `--from-prompt`, `--preview`), backed by 30 terrains, 25 surfaces, 28 PBR materials, and 30 WebGL2 backdrops.
 - [docs/QUICKREF.md](https://github.com/open-era/OpenGames/blob/main/docs/QUICKREF.md): 1-screen zero-exploration TypeScript API cheat sheet for `@engine`, `Stage2D`, `StageCanvas2D`, `Stage3D`, `stage.vfx.track`/`popup`, `mountHud`, and `onAudio`.
 - [docs/OPENVFX.md](https://github.com/open-era/OpenGames/blob/main/docs/OPENVFX.md): Built-in OpenVFX Website API & MCP integration, Turn-1 single-command binding, and golden rules.
+- [docs/SCULTA.md](https://github.com/open-era/OpenGames/blob/main/docs/SCULTA.md): Built-in Sculta (`wrong-nebula/sculta`) pure-Rust/WASM 3D `.glb.gz` modeling bridge (`tools/sculta.mjs`) and painted PBR texture / skybox loading for `Stage3D`.
 - [docs/OPENVFX-AB-BENCHMARK.md](https://github.com/open-era/OpenGames/blob/main/docs/OPENVFX-AB-BENCHMARK.md): Controlled A/B results showing -54% to -62% token reduction and 12/12 blind-critic approval.
 - [docs/API.md](https://github.com/open-era/OpenGames/blob/main/docs/API.md): `GameCartridge`, `@engine`, `@engine/2d`, `@engine/3d`, `mountHud`, and `VisualMetrics` contracts.
 - [docs/PUBLISH.md](https://github.com/open-era/OpenGames/blob/main/docs/PUBLISH.md): 20-stage Chromium gate (`review.mjs`), blind adversarial critic (`opengames-critic`), and HTML5/PWA export (`pack.mjs`).

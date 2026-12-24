@@ -41,6 +41,7 @@
   },
   "scripts": {
     "serve": "node tools/serve.mjs",
+    "sculta": "node tools/sculta.mjs",
     "antgames": "node tools/antgames.mjs",
     "assets": "node tools/assets.mjs",
     "vfx": "node tools/vfx.mjs",
@@ -57,6 +58,7 @@
     "snap": "node tools/snap.mjs",
     "sim": "node tools/sim.mjs",
     "gallery": "node tools/gallery.mjs",
+    "promote": "node tools/promote.mjs",
     "review": "node tools/review.mjs",
     "pack": "node tools/pack.mjs"
   },

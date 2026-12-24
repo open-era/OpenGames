@@ -65,18 +65,23 @@ const screenPt = stage.worldToScreen(wx, wy);                        // inverse:
 stage.endFrame(frame);                                               // draws stage.vfx + restores world space
 ```
 
-## 4. HDR `Stage3D` (`@engine/3d`)
+## 4. HDR `Stage3D` (`@engine/3d` + [Sculta `tools/sculta.mjs`](./SCULTA.md))
 ```ts
-import { THREE, createStage3D, loadNormalizedGlb, bakeProceduralPbrMaterial, applyPreset3D, type Stage3D } from '@engine/3d';
+import { THREE, createStage3D, loadNormalizedGlb, loadTexture3D, bakeProceduralPbrMaterial, applyPreset3D, type Stage3D } from '@engine/3d';
 
-const stage = createStage3D(canvas, overlay, meta, { unit: 1, sound: false });
+const stage = createStage3D(canvas, overlay, meta, { unit: 1, sound: false }); // paths/matterSheets default false for offline single-file!
 applyPreset3D(stage.scene, 'orbital-hdr', { sky: true, horizon: true, ground: true, lightingMood: meta.lightingMood });
-const floorMat = bakeProceduralPbrMaterial('panel-armor', { colorHex: 0x182236, accentHex: 0x38bdf8, repeat: 12, resolution: 256 });
-const shipAsset = await loadNormalizedGlb('assets/hero.glb.gz', { targetSize: 2.4, pivot: 'bottom', castShadow: true });
+stage.post.setBloom({ threshold: 0.88, strength: 0.24, exposure: 1.05 }); // tight HDR bloom (whiteBlowoutPct <= 4%)
+// Sculta .glb.gz + painted PBR textures (register in game.json build.data; run `node tools/sculta.mjs batch <slug>`):
+const skyTex = await loadTexture3D('textures/skybox.jpg', { srgb: true }); // optional equirectangular skybox + PMREM envMap
+const deckTex = await loadTexture3D('textures/deck.jpg', { srgb: true, repeat: [6, 6] }); // or bakeProceduralPbrMaterial(...)
+const shipAsset = await loadNormalizedGlb('models/hero.glb.gz', { targetSize: 2.8, pivot: 'center', castShadow: true });
 const hero = shipAsset.instantiate(); stage.scene.add(hero); stage.setHeroObject(hero);
 stage.beginFrame(frame);
-stage.setCameraLookAt({ x: 0, y: 16, z: 22 }, { x: hero.position.x, y: 0, z: hero.position.z });
+stage.setCameraLookAt({ x: hero.position.x * 0.55, y: 21, z: hero.position.z * 0.55 + 24 }, { x: hero.position.x * 0.45, y: 0, z: hero.position.z * 0.45 }); // keeps hero 95-150px + active enemies/bosses/telegraphs visibly on-screen!
 stage.focusShadows({ x: hero.position.x, y: 0, z: hero.position.z }, 28);
+// Tactical 2D overlay on 3D canvas: stage.overlay.project(pos, stage.camera), drawBracket(pos, opts), drawHealthBar(pos, hp, maxHp)
+// Metrics: stage.getVisualMetrics() | All StageVfx helpers (play/cue/track/popup/showcase) accept 3D `{ x, y, z }`!
 stage.endFrame(frame);                                               // renders scene + bloom + stage.vfx + tactical overlay
 ```
 

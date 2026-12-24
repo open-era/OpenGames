@@ -5,9 +5,91 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { walkFiles } from './cli.mjs';
+import { MILESTONE_SPECS, normalizeTargetScope } from './game-schema.mjs';
 import { blueprintToMatrixMeta, buildControlsAndHowTo } from './matrix.mjs';
 
 const TEXT_EXTS = new Set(['.ts', '.tsx', '.js', '.mjs', '.json', '.html', '.css', '.md', '.glsl', '.wgsl', '.svg']);
+
+/**
+ * Scaffold strict-TS milestone foundation modules (`src/content/registry.ts` for `alpha+`,
+ * `src/persistence.ts` for `beta+`) so one-shot builds targeting `alpha`, `beta`, or `pre-release`
+ * start with valid, gate-compliant architecture on Turn 1.
+ */
+export function scaffoldMilestoneFoundations(destDir, slug, rawTarget) {
+  const normTarget = normalizeTargetScope(rawTarget || 'demo') || 'demo';
+  const spec = MILESTONE_SPECS[normTarget] ?? MILESTONE_SPECS.demo;
+  const created = [];
+
+  if (spec.requireContentRegistry) {
+    const regPath = path.join(destDir, 'src', 'content', 'registry.ts');
+    if (!fs.existsSync(regPath)) {
+      fs.mkdirSync(path.dirname(regPath), { recursive: true });
+      const worldCount = spec.order >= 2 ? 3 : 2;
+      const worlds = Array.from({ length: worldCount }, (_, i) => {
+        const n = i + 1;
+        return `  { id: 'world-${n}', name: 'Sector ${n}', difficultyScale: ${(1 + i * 0.35).toFixed(2)}, bossId: 'boss-${n}' },`;
+      }).join('\n');
+      fs.writeFileSync(
+        regPath,
+        [
+          "import { createRegistry } from '@engine';",
+          '',
+          'export interface WorldDef {',
+          '  readonly id: string;',
+          '  readonly name: string;',
+          '  readonly difficultyScale: number;',
+          '  readonly bossId: string;',
+          '}',
+          '',
+          "export const WORLD_REGISTRY = createRegistry<WorldDef>('world').registerAll([",
+          worlds,
+          ']);',
+          '',
+        ].join('\n'),
+        'utf8',
+      );
+      created.push('src/content/registry.ts');
+    }
+  }
+
+  if (spec.requirePersistence) {
+    const persPath = path.join(destDir, 'src', 'persistence.ts');
+    if (!fs.existsSync(persPath)) {
+      fs.mkdirSync(path.dirname(persPath), { recursive: true });
+      fs.writeFileSync(
+        persPath,
+        [
+          "import { createSaveStore } from '@engine';",
+          '',
+          'export interface GameSaveData {',
+          '  readonly bestScore: number;',
+          '  readonly unlockedWorlds: readonly string[];',
+          '  readonly defeatedBosses: readonly string[];',
+          '}',
+          '',
+          'export const GAME_SAVE_DEFAULTS: GameSaveData = {',
+          '  bestScore: 0,',
+          "  unlockedWorlds: ['world-1'],",
+          '  defeatedBosses: [],',
+          '};',
+          '',
+          'export function createGameSaveStore() {',
+          '  return createSaveStore<GameSaveData>({',
+          `    gameId: '${slug}',`,
+          '    version: 1,',
+          '    defaults: GAME_SAVE_DEFAULTS,',
+          '  });',
+          '}',
+          '',
+        ].join('\n'),
+        'utf8',
+      );
+      created.push('src/persistence.ts');
+    }
+  }
+
+  return created;
+}
 
 export function slugToTitle(slug) {
   return slug.split('-').filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join(' ');
@@ -45,16 +127,23 @@ export function buildDescription({ title, mode, genre, rawDescription }) {
   return `${title} is a fast-paced ${mode.toUpperCase()} ${genre.toLowerCase()} browser game featuring responsive universal controls, deterministic simulation, and procedural WebAudio.`;
 }
 
-function defaultTourStops() {
-  return [
-    { id: 'title', label: 'Title Screen', query: 'dev=1&manual=1', seconds: 0.5 },
-    { id: 'early-play', label: 'Early Gameplay', query: 'dev=1&auto=1&bot=1&manual=1', seconds: 5 },
-    { id: 'mid-action', label: 'Mid-Game Action & Audio', query: 'dev=1&auto=1&bot=1', seconds: 4, listen: true },
-  ];
+const TOUR_STOP_TITLE = Object.freeze({ id: 'title', label: 'Title Screen', query: 'dev=1&manual=1', seconds: 0.5 });
+const TOUR_STOP_EARLY = Object.freeze({ id: 'early-play', label: 'Early Gameplay', query: 'dev=1&auto=1&bot=1&manual=1', seconds: 5 });
+const TOUR_STOP_MID = Object.freeze({ id: 'mid-action', label: 'Mid-Game Action & Audio', query: 'dev=1&auto=1&bot=1', seconds: 4, listen: true });
+
+export function defaultTourStopsForTarget(rawTarget) {
+  const target = normalizeTargetScope(rawTarget || 'demo') || 'demo';
+  const spec = MILESTONE_SPECS[target] ?? MILESTONE_SPECS.demo;
+  if (spec.minTourStops <= 0) return [];
+  if (spec.minTourStops === 2) return [{ ...TOUR_STOP_TITLE }, { ...TOUR_STOP_MID }];
+  return [{ ...TOUR_STOP_TITLE }, { ...TOUR_STOP_EARLY }, { ...TOUR_STOP_MID }];
 }
 
 export function defaultGameJson({ slug, title, description, blueprint, quality, target, languages, includeViewport }) {
   const { howToPlay, controls } = buildControlsAndHowTo(blueprint);
+  const normTarget = normalizeTargetScope(target || 'demo') || 'demo';
+  const spec = MILESTONE_SPECS[normTarget] ?? MILESTONE_SPECS.demo;
+  const tour = defaultTourStopsForTarget(normTarget);
   return {
     id: slug,
     title,
@@ -64,9 +153,9 @@ export function defaultGameJson({ slug, title, description, blueprint, quality, 
     mode: blueprint.mode,
     preset: blueprint.preset,
     musicMood: blueprint.musicMood,
-    stage: target === 'production' ? 'release' : 'demo',
+    stage: spec.stage,
     quality,
-    target,
+    target: normTarget,
     ...(includeViewport ? { viewport: { ...blueprint.viewport } } : {}),
     howToPlay,
     controls,
@@ -74,7 +163,7 @@ export function defaultGameJson({ slug, title, description, blueprint, quality, 
     languages,
     dev: {
       playQuery: 'dev=1&auto=1&bot=1',
-      ...(target === 'production' ? { tour: defaultTourStops() } : {}),
+      ...(tour.length > 0 ? { tour } : {}),
     },
   };
 }

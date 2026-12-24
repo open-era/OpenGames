@@ -21,6 +21,9 @@ export type StagePopupOptions = StagePlayOptions & {
 export interface StageVfxOptions extends Partial<OpenGamesOptions> {
   /** Extra game-specific effects appended to the installed + OpenVFX API effects. */
   extraEffects?: readonly EffectDef[];
+  /** Disable external relative path/matter fetches by default in single-file offline HTML5 builds. */
+  paths?: boolean | string;
+  matterSheets?: boolean | string;
 }
 export interface StageVfxHost extends OpenGamesBridge { draw(): void }
 type Mount = (options: OpenGamesOptions) => StageVfxHost;
@@ -118,6 +121,8 @@ export class StageVfx {
     const existingProfile = (rest as Record<string, unknown>).profile as Record<string, unknown> | undefined;
     const mergedProfile = derivedProfile || existingProfile ? { ...derivedProfile, ...existingProfile } : undefined;
     this.options = {
+      paths: false,
+      matterSheets: false,
       ...rest,
       theme: rest.theme ?? defaultVfxTheme(meta),
       effects: rest.effects ?? EFFECTS,

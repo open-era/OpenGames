@@ -107,7 +107,7 @@ export function createStage3D(
   canvas.addEventListener('webglcontextrestored', onContextRestored);
 
   const vfx = new StageVfx(
-    options => (getRemoteOpenVfx()?.mountOpenGames3D ?? mountOpenGames3D)(THREE, { scene, camera }, { toneMapped: true, ...options }),
+    options => (getRemoteOpenVfx()?.mountOpenGames3D ?? mountOpenGames3D)(THREE, { scene, camera }, { toneMapped: true, ...options } as OpenGames3DOptions),
     meta,
     effects,
   );

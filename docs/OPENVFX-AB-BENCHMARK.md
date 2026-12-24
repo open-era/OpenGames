@@ -96,3 +96,25 @@ To verify generalization across a completely different LLM architecture and isol
    - Forbidding pre-reads of `engine/**`, `tools/**`, `docs/API.md`, and `.cache/**` (added to `AGENTS.md` and `opengames-kickoff/SKILL.md`) prevented DS-B1's 176-turn exploration spiral and unlocked DS-B2's 4.3× cost reduction.
 3. **Why DS-0 Scored Higher on Actor/Title Polish (and How OpenGames Closes the Gap)**:
    - Blind critic analysis showed DS-B2 lost points specifically to (a) untinted bright `runestone-slate` floor (`meanLuma: 73.6`), (b) raw camelCase `ctx.t(...)` keys not registered in `meta.i18n`, (c) 2 bot restarts hiding the Storm Warden boss in `film-3min.png`, and (d) leaving the default engine title card instead of staging a bespoke vista — all four guardrails are now baked into `AGENTS.md` and `docs/QUICKREF.md` (where Gemini B6 already achieves **8.68 / 10, 12/12 `APPROVE`**, beating DS-0's 8.08 / 10 at a fraction of the tokens).
+
+---
+
+## 6. 3D AAA Benchmark (`Stage3D` + Sculta `.glb.gz` + Reused Banana 3 Textures + OpenVFX 3D)
+
+To verify that OpenGames + OpenVFX scales to **AAA 3D Three.js games**, we integrated [**Sculta**](https://github.com/wrong-nebula/sculta) (`tools/sculta.mjs` — pure-Rust/WASM watertight multi-part `.glb.gz` modeling with 4-view studio previews) and reused 4 **Nano Banana 3** painted assets (`skybox_orbital.jpg`, `deck_citadel.jpg`, `hull_armor.jpg`, `title_crest.jpg`) across controlled A/B arms on **"Valkyrie Bastion"** (`flagship`, `3d`, `en`/`zh`).
+
+### 3D Progression: Procedural 3D vs. AAA Sculta + Banana 3 + OpenVFX 3D
+
+| Game / Arm (3D Three.js `Stage3D`) | **Blind Critic Verdict** | **Composite Quality** | **3D VFX** | **Ships & World** | **UI & Title** | **Clarity & 3-Min** | **Total Tokens** | **Uncached In / Out** | **Weighted Cost** | **Wall Time** | **Render LOC** |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | ---: | :---: | ---: | ---: | ---: |
+| *Procedural 3D Control* (`solar-drift-3d-a`, No Sculta/Banana3/OpenVFX) | `REJECT` *(7/12)* | 4.98 / 10 | 3.5 | 5.0 | 5.8 | 5.6 | 6,934,846 | 283K / 178K | 1,819,553 | 30.5 min | 2,446 |
+| *Procedural 3D + OpenVFX* (`solar-drift-3d-b2`, No Sculta/Banana3) | `REJECT` *(11/12)* | 7.10 / 10 | 7.9 | 7.4 | 8.3 | 4.8 | 4,146,836 | 212K / 107K | 1,128,272 | 29.8 min | 2,016 |
+| **AAA 3D Arm A** (`valkyrie-bastion-a`: Sculta + Banana 3, **No OpenVFX**) | `REJECT` *(10/12)* | 6.85 / 10 *(8.10 vs B1)* | 5.6 | 7.4 | 6.8 | 7.6 | 8,423,622 | 821K / 183K | 2,477,774 | 50.3 min | 2,429 |
+| **AAA 3D Arm B1** (`valkyrie-bastion-b1`: Sculta + Banana 3 + **OpenVFX**) | `REJECT` *(8/12)* | 6.90 / 10 | 6.0 | 7.6 | 6.8 | 7.2 | **4,654,265** | 408K / **128K** | **1,461,068** | **22.9 min** | **1,239** |
+| **AAA 3D Arm B2** (`valkyrie-bastion-b2`: Sculta + Banana 3 + **OpenVFX**) | **`APPROVE` (12/12!)** | **8.73 / 10** *(record!)* | **8.8 (+3.2)** | **8.7 (+1.3)** | **8.9 (+2.1)** | **8.5 (+0.9)** | **6,828,605** | **268K / 140K** | **1,609,799** | **35.8 min** | **1,363** |
+| **AAA 3D Arm B2 vs. Arm A** | **`APPROVE` vs `REJECT`** | **+1.88 (+27%)** | **+3.2 (+57%)** | **+1.3** | **+2.1** | **+0.9** | **-18.9%** | **-67% / -24%** | **-35.0%** | **-28.9%** | **-43.9%** |
+
+### Key 3D Engineering Fixes Uncovered & Shipped
+1. **`StageVfx` Offline Single-File 404 Fix (`engine/effects/stage-vfx.ts`)**: Defaulted `paths: false, matterSheets: false` so offline single-file HTML5 3D bundles never trigger relative HTTP 404 fetches (eliminating 25+ debugging turns).
+2. **Sculta + Painted PBR Pipeline (`tools/sculta.mjs`, `docs/SCULTA.md`)**: Watertight multi-material Y-up `.glb.gz` exports + 4-view studio previews paired with harness-generated PBR textures/skyboxes/crests (**Antigravity → Nano Banana 3**, **Codex → GPT Image 2.6**) raised 3D blind-critic quality from **4.98 / 10 → 8.73 / 10 (`12/12 APPROVE`)**.
+3. **Vehicle/Flight VFX & Visual Discipline**: Replaced humanoid dash queries with vehicle boost/energy VFX in `tools/new-game.mjs`, capped hit-flash intensity (`<= 0.32`) and shield opacity (`<= 0.42`) so sculpted 3D silhouettes stay sharp, and documented wide tactical 3/4 camera framing in `docs/QUICKREF.md`.

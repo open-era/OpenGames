@@ -36,11 +36,134 @@ export const MUSIC_MOODS = Object.freeze([
 export const GENRE_PROFILES = Object.freeze([
   'avatar-action', 'platformer', 'pointer-puzzle', 'tactical-strategy', 'physics-builder', 'narrative-rpg', 'custom',
 ]);
-export const GAME_STAGES = Object.freeze(['demo', 'progress', 'beta', 'release']);
+export const GAME_STAGES = Object.freeze([
+  'prototype', 'demo', 'slice', 'progress', 'alpha', 'beta', 'pre-release', 'release',
+]);
 export const GAME_MODES = Object.freeze(['2d', '3d', 'canvas2d', 'custom']);
 export const INPUT_DEVICES = Object.freeze(['keyboard', 'mouse', 'gamepad', 'touch']);
 export const QUALITY_BARS = Object.freeze(['prototype', 'polished', 'flagship']);
-export const TARGET_SCOPES = Object.freeze(['demo', 'production']);
+export const TARGET_SCOPES = Object.freeze(['demo', 'alpha', 'beta', 'pre-release', 'production']);
+
+const TARGET_SCOPE_ALIASES = Object.freeze({
+  prerelease: 'pre-release',
+  pre_release: 'pre-release',
+  'pre release': 'pre-release',
+  rc: 'pre-release',
+});
+
+/**
+ * Normalize user/CLI target scope aliases (`prerelease`, `pre_release`, `pre release`, `rc`)
+ * into canonical `TargetScope` values (`demo | alpha | beta | pre-release | production`).
+ */
+export function normalizeTargetScope(raw) {
+  if (raw === undefined || raw === null) return '';
+  const norm = String(raw).trim().toLowerCase().replace(/\s+/g, ' ');
+  if (!norm) return '';
+  return TARGET_SCOPE_ALIASES[norm] ?? norm;
+}
+
+/**
+ * Canonical milestone specifications for every OpenGames `TargetScope`.
+ * `production` is preserved as a backwards-compatible top-tier alias for full release.
+ */
+export const MILESTONE_SPECS = Object.freeze({
+  demo: Object.freeze({
+    id: 'demo',
+    order: 0,
+    label: 'Demo',
+    summary: 'Playable vertical slice (3-10 min escalating loop)',
+    stage: 'demo',
+    allowedStages: Object.freeze(['prototype', 'demo', 'slice', 'progress', 'alpha', 'beta', 'pre-release', 'release']),
+    minTourStops: 0,
+    minLanguages: 1,
+    defaultLanguages: Object.freeze(['en']),
+    sweepSeeds: 0,
+    maxBundleMb: Object.freeze({ standard: 12, flagship: 25 }),
+    requireContentRegistry: false,
+    requirePersistence: false,
+    requirePortalMeta: false,
+    requireZeroAuditWarnings: false,
+    requireRcReadiness: false,
+  }),
+  alpha: Object.freeze({
+    id: 'alpha',
+    order: 1,
+    label: 'Alpha',
+    summary: 'Multi-world core architecture with ContentRegistry, >= 2 tour stops, and 5-seed determinism sweep',
+    stage: 'alpha',
+    allowedStages: Object.freeze(['alpha', 'beta', 'pre-release', 'release']),
+    minTourStops: 2,
+    minLanguages: 1,
+    defaultLanguages: Object.freeze(['en']),
+    sweepSeeds: 5,
+    maxBundleMb: Object.freeze({ standard: 18, flagship: 30 }),
+    requireContentRegistry: true,
+    requirePersistence: false,
+    requirePortalMeta: false,
+    requireZeroAuditWarnings: false,
+    requireRcReadiness: false,
+  }),
+  beta: Object.freeze({
+    id: 'beta',
+    order: 2,
+    label: 'Beta',
+    summary: 'Feature-complete campaign with SaveStore persistence, >= 2 locales, >= 3 tour stops, and 10-seed sweep',
+    stage: 'beta',
+    allowedStages: Object.freeze(['beta', 'pre-release', 'release']),
+    minTourStops: 3,
+    minLanguages: 2,
+    defaultLanguages: Object.freeze(['en', 'zh']),
+    sweepSeeds: 10,
+    maxBundleMb: Object.freeze({ standard: 25, flagship: 35 }),
+    requireContentRegistry: true,
+    requirePersistence: true,
+    requirePortalMeta: false,
+    requireZeroAuditWarnings: false,
+    requireRcReadiness: false,
+  }),
+  'pre-release': Object.freeze({
+    id: 'pre-release',
+    order: 3,
+    label: 'Pre-Release',
+    summary: 'Release candidate with strict portal listing metadata, 0 audit warnings, 20-seed sweep, and RC sign-off',
+    stage: 'pre-release',
+    allowedStages: Object.freeze(['pre-release', 'release']),
+    minTourStops: 3,
+    minLanguages: 2,
+    defaultLanguages: Object.freeze(['en', 'zh']),
+    sweepSeeds: 20,
+    maxBundleMb: Object.freeze({ standard: 25, flagship: 40 }),
+    requireContentRegistry: true,
+    requirePersistence: true,
+    requirePortalMeta: true,
+    requireZeroAuditWarnings: true,
+    requireRcReadiness: true,
+  }),
+  production: Object.freeze({
+    id: 'production',
+    order: 4,
+    label: 'Production',
+    summary: 'Backwards-compatible top-tier full release target (strict portal listing, 0 audit warnings, 20-seed sweep, RC sign-off)',
+    stage: 'release',
+    allowedStages: Object.freeze(['pre-release', 'release']),
+    minTourStops: 3,
+    minLanguages: 2,
+    defaultLanguages: Object.freeze(['en', 'zh']),
+    sweepSeeds: 20,
+    maxBundleMb: Object.freeze({ standard: 25, flagship: 40 }),
+    requireContentRegistry: true,
+    requirePersistence: true,
+    requirePortalMeta: true,
+    requireZeroAuditWarnings: true,
+    requireRcReadiness: true,
+  }),
+});
+
+/** Return the milestone spec for a target scope (accepting aliases; falls back to `demo`). */
+export function getMilestoneSpec(rawTarget) {
+  const norm = normalizeTargetScope(rawTarget);
+  return MILESTONE_SPECS[norm] ?? MILESTONE_SPECS.demo;
+}
 
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const LANG_RE = /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;

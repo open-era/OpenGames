@@ -13,7 +13,7 @@
  *     [--a11y <AccessibilityPresetId>] [--foley <ProceduralAudioFoleyId>] [--anim <AnimationStyleId>] [--scoring <ScoringStructureId>]
  *     [--orientation landscape|portrait|any] [--mode 2d|3d|canvas2d|custom] [--archetype action|pointer|blank]
  *     [--profile <GenreProfile>] [--preset neon-cyber|...|custom] [--music arcade-drive|...|custom|none]
- *     [--genre Arcade] [--quality prototype|polished|flagship] [--target demo|production] [--description "..."]
+ *     [--genre Arcade] [--quality prototype|polished|flagship] [--target demo|alpha|beta|pre-release|production] [--description "..."]
  *     [--i18n en,zh] [--clean] [--vfx-api] [--vfx-queries "<q1>,<q2>,..."] [--auto|--random] [--seed <n>] [--preview] [--list-matrix] [--json]
  */
 
@@ -25,7 +25,7 @@ import {
 } from './lib/cli.mjs';
 import {
   VISUAL_PRESETS, MUSIC_MOODS, GAME_MODES, GENRE_PROFILES, QUALITY_BARS, TARGET_SCOPES,
-  validateGameJson,
+  MILESTONE_SPECS, normalizeTargetScope, validateGameJson,
 } from './lib/game-schema.mjs';
 import {
   MATRIX_AXIS_SPECS, blueprintToMatrixMeta,
@@ -35,7 +35,7 @@ import {
 import { buildCatalog } from './catalog.mjs';
 import {
   slugToTitle, copyTemplateDir, buildDescription,
-  defaultGameJson, patchCartridgeSource,
+  defaultGameJson, patchCartridgeSource, scaffoldMilestoneFoundations,
 } from './lib/scaffold-helpers.mjs';
 import { bindGameVfx } from './lib/openvfx-api.mjs';
 
@@ -56,8 +56,8 @@ export function defaultVfxQueriesForBlueprint(blueprint) {
   if (profile === 'tactical-strategy' || /(?:strategy|tower-defense|tactics|rts|4x|autobattler|city-builder)/.test(genreId)) {
     return ['muzzle flash', 'explosion', 'lightning strike', 'warning ring', 'damage number', 'shield bubble', 'heal aura', 'hit spark', 'magic beam'];
   }
-  if (profile === 'physics-builder' || /(?:racing|driving|flight|physics|builder|sandbox|rally|drift)/.test(genreId)) {
-    return ['boost flame', 'dust puff', 'spark shower', 'explosion', 'warning ring', 'checkpoint glow', 'coin pickup', 'smoke trail'];
+  if (profile === 'physics-builder' || /(?:racing|driving|flight|space|physics|builder|sandbox|rally|drift)/.test(genreId)) {
+    return ['boost flame', 'muzzle flash', 'hit spark', 'damage number', 'fire explosion', 'speed streak trail', 'warning ring', 'coin pickup', 'heal aura', 'lightning strike', 'shield bubble'];
   }
   if (profile === 'narrative-rpg' || /(?:rpg|dungeon|adventure|visual-novel|souls)/.test(genreId)) {
     return ['sword slash', 'fireball', 'damage number', 'heal aura', 'shield bubble', 'magic portal', 'hit spark', 'coin pickup', 'level up burst'];
@@ -89,7 +89,7 @@ const CORE_SPECS = [
 
 function resolveMatrixInput(opts) {
   const quality = String(opts.quality || 'polished').toLowerCase();
-  const target = String(opts.target || 'demo').toLowerCase();
+  const target = normalizeTargetScope(opts.target || 'demo') || 'demo';
   checkAllowed(quality, QUALITY_BARS, 'INVALID_QUALITY', '--quality');
   checkAllowed(target, TARGET_SCOPES, 'INVALID_TARGET', '--target');
   const fromPrompt = opts.fromPrompt ? String(opts.fromPrompt).trim() : '';
@@ -154,7 +154,9 @@ export function scaffoldNewGame(opts) {
   const title = String(opts.title || (opts.slug ? slugToTitle(slug) : autoRoll?.suggestedTitle) || slugToTitle(slug)).trim();
   const rawDesc = opts.description || fromPrompt || autoRoll?.hookSummary || '';
   const description = buildDescription({ title, mode, genre, rawDescription: rawDesc });
-  const languages = String(opts.i18n || 'en').split(',').map((s) => s.trim()).filter(Boolean);
+  const milestone = MILESTONE_SPECS[target] ?? MILESTONE_SPECS.demo;
+  const parsedI18n = opts.i18n ? String(opts.i18n).split(',').map((s) => s.trim()).filter(Boolean) : [];
+  const languages = parsedI18n.length > 0 ? parsedI18n : [...milestone.defaultLanguages];
 
   const templateDir = path.join(TEMPLATES_DIR, templateName);
   if (!fs.existsSync(templateDir)) {
@@ -195,6 +197,7 @@ export function scaffoldNewGame(opts) {
 
   const meta = defaultGameJson({ slug, title, description, blueprint, quality, target, languages, includeViewport });
   fs.writeFileSync(path.join(destDir, 'game.json'), `${JSON.stringify(meta, null, 2)}\n`, 'utf8');
+  const milestoneFiles = scaffoldMilestoneFoundations(destDir, slug, target);
 
   const designPath = path.join(destDir, 'DESIGN.md');
   if (!fs.existsSync(designPath) || opts.description || opts.quality || opts.target || hasMatrixFlags) {
@@ -222,6 +225,7 @@ export function scaffoldNewGame(opts) {
     languages: meta.languages,
     dir: path.relative(ROOT, destDir).replace(/\\/g, '/'),
     catalogCount: catalog.count,
+    ...(milestoneFiles.length > 0 ? { milestoneFiles } : {}),
     ...(opts.clean ? { clean: true, removedStarterFiles } : {}),
   };
 }

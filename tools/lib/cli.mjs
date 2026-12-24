@@ -46,6 +46,12 @@ const BOOL_FLAGS = new Set([
   'full-runtime',
   'mcp',
   'no-prewarm',
+  'critique',
+  'no-strict',
+  'no-register',
+  'no-render',
+  'single-part',
+  'dry-run',
 ]);
 
 /**

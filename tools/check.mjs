@@ -7,7 +7,7 @@
  * anti-placeholder-and-bloom, and 180s progression-arc!
  *
  * Usage:
- *   node tools/check.mjs [<slug>|--all] [--quick] [--quality prototype|polished|flagship] [--target demo|production] [--gpu auto|gpu|swiftshader] [--json]
+ *   node tools/check.mjs [<slug>|--all] [--quick] [--quality prototype|polished|flagship] [--target demo|alpha|beta|pre-release|production] [--gpu auto|gpu|swiftshader] [--json]
  */
 
 import fs from 'node:fs';
@@ -17,6 +17,7 @@ import {
   listGames,
   resolveGame,
   readGameJson,
+  walkFiles,
   logProgress,
   parseArgs,
   emitResult,
@@ -26,6 +27,8 @@ import {
 import {
   QUALITY_BARS,
   TARGET_SCOPES,
+  MILESTONE_SPECS,
+  normalizeTargetScope,
   validateGameJson,
   validatePortalMeta,
 } from './lib/game-schema.mjs';
@@ -90,6 +93,30 @@ export const CRAFT_STAGE_NAMES = Object.freeze([
 
 export const STAGE_NAMES = Object.freeze([...CORE_STAGE_NAMES, ...CRAFT_STAGE_NAMES]);
 
+function detectGamePersistence(gameDir) {
+  if (fs.existsSync(path.join(gameDir, 'src', 'persistence.ts'))) return true;
+  const files = walkFiles(path.join(gameDir, 'src'), (_p, name) => /\.ts$/.test(name) && !/\.d\.ts$/.test(name));
+  for (const file of files) {
+    const src = fs.readFileSync(file, 'utf8');
+    if (/\b(?:createSaveStore|createMetaSaveStore)\b/.test(src)) return true;
+  }
+  return false;
+}
+
+function detectContentRegistry(gameDir) {
+  const contentDir = path.join(gameDir, 'src', 'content');
+  if (fs.existsSync(contentDir)) {
+    const contentFiles = walkFiles(contentDir, (_p, name) => /\.ts$/.test(name) && !/\.d\.ts$/.test(name));
+    if (contentFiles.length > 0) return true;
+  }
+  const files = walkFiles(path.join(gameDir, 'src'), (_p, name) => /\.ts$/.test(name) && !/\.d\.ts$/.test(name));
+  for (const file of files) {
+    const src = fs.readFileSync(file, 'utf8');
+    if (/\bcreateRegistry\b/.test(src)) return true;
+  }
+  return false;
+}
+
 /**
  * Execute all 20 acceptance stages (or 16 core stages for `--quick` / `prototype`) for `<slug>`.
  * @param {string} slug
@@ -107,10 +134,12 @@ export async function checkGame(slug, opts = {}) {
   const stages = [];
   let meta = readGameJson(canonical);
   let quality = String(opts.quality || meta?.quality || 'polished').toLowerCase();
-  let target = String(opts.target || meta?.target || 'demo').toLowerCase();
+  let target = normalizeTargetScope(opts.target || meta?.target || 'demo') || 'demo';
+  const milestone = MILESTONE_SPECS[target] ?? MILESTONE_SPECS.demo;
   const runCraftGate = !quick && quality !== 'prototype';
   const activeStageNames = runCraftGate ? STAGE_NAMES : CORE_STAGE_NAMES;
   let buildInfo = null;
+  let persistenceDetected = false;
 
   const runStage = async (name, fn) => {
     const s0 = Date.now();
@@ -141,23 +170,54 @@ export async function checkGame(slug, opts = {}) {
     if (!TARGET_SCOPES.includes(target)) throw new Error(`Invalid target "${target}". Allowed: ${TARGET_SCOPES.join(', ')}`);
     const v = validateGameJson(meta, canonical);
     if (!v.valid) throw new Error(v.errors.join('; '));
-    if (target === 'production' && !quick) {
-      const tourStops = Array.isArray(meta.dev?.tour) ? meta.dev.tour.length : 0;
-      if (tourStops < 3) {
-        throw new Error(`Production target requires dev.tour with >= 3 stops in game.json (found ${tourStops}).`);
+    const spec = MILESTONE_SPECS[target];
+    const tourStops = Array.isArray(meta.dev?.tour) ? meta.dev.tour.length : 0;
+    const langCount = Array.isArray(meta.languages) ? meta.languages.length : 0;
+    persistenceDetected = detectGamePersistence(dir);
+    const contentRegistryDetected = detectContentRegistry(dir);
+    if (!quick) {
+      if (!spec.allowedStages.includes(meta.stage)) {
+        throw new Error(`${spec.label} target ("${target}") requires game.json stage in [${spec.allowedStages.join(', ')}] (found "${meta.stage}").`);
       }
-      const portalCheck = validatePortalMeta(meta);
-      if (!portalCheck.valid) {
-        throw new Error(`Production target listing metadata check failed: ${portalCheck.errors.join('; ')}`);
+      if (spec.minTourStops > 0 && tourStops < spec.minTourStops) {
+        throw new Error(`${spec.label} target ("${target}") requires dev.tour with >= ${spec.minTourStops} stops in game.json (found ${tourStops}).`);
+      }
+      if (spec.minLanguages > 1 && langCount < spec.minLanguages) {
+        throw new Error(`${spec.label} target ("${target}") requires >= ${spec.minLanguages} locales in game.json languages (found ${langCount}).`);
+      }
+      if (spec.requireContentRegistry && !contentRegistryDetected) {
+        throw new Error(`${spec.label} target ("${target}") requires multi-world content modules under src/content/ or createRegistry().`);
+      }
+      if (spec.requirePersistence && !persistenceDetected) {
+        throw new Error(`${spec.label} target ("${target}") requires save persistence via src/persistence.ts or createSaveStore/createMetaSaveStore.`);
+      }
+      if (spec.requirePortalMeta) {
+        const portalCheck = validatePortalMeta(meta);
+        if (!portalCheck.valid) {
+          throw new Error(`${spec.label} target listing metadata check failed: ${portalCheck.errors.join('; ')}`);
+        }
       }
     }
-    return { id: meta.id, mode: meta.mode, stage: meta.stage, quality, target };
+    return {
+      id: meta.id,
+      mode: meta.mode,
+      stage: meta.stage,
+      quality,
+      target,
+      ...(spec.minTourStops > 0 ? { tourStops } : {}),
+      ...(spec.requireContentRegistry ? { contentRegistryDetected } : {}),
+      ...(spec.requirePersistence ? { persistenceDetected } : {}),
+    };
   });
 
   // 2. audit
   await runStage('audit', () => {
     const res = auditGame(canonical, GAMES_DIR, { quality });
     if (!res.ok) throw new Error(`${res.violations[0].file}:${res.violations[0].line} [${res.violations[0].code}] ${res.violations[0].message}`);
+    if (milestone.requireZeroAuditWarnings && !quick && res.warnings.length > 0) {
+      const w = res.warnings[0];
+      throw new Error(`${milestone.label} target ("${target}") requires 0 audit warnings (found ${res.warnings.length}: ${w.file}:${w.line} [${w.code}] ${w.message}).`);
+    }
     return { filesScanned: res.filesScanned, warnings: res.warnings.length };
   });
 
@@ -166,14 +226,14 @@ export async function checkGame(slug, opts = {}) {
 
   // 4. sim
   await runStage('sim', async () => {
-    const sweepN = target === 'production' && !quick ? 5 : 0;
+    const sweepN = !quick ? milestone.sweepSeeds : 0;
     const simRes = await runGameSim(canonical, { steps: quick ? 600 : 1800, seed: 42, bot: true, sweep: sweepN });
     if (!simRes.determinism.deterministic) throw new Error(simRes.determinism.reason || 'Non-deterministic simulation');
     if ((simRes.warnings?.length ?? 0) > 0) throw new Error(`Simulation emitted warnings: ${simRes.warnings.join(', ')}`);
     if (simRes.sweep) {
       const sweepWarnKeys = Object.keys(simRes.sweep.warnings ?? {});
       if (sweepWarnKeys.length > 0) {
-        throw new Error(`Production 5-seed simulation sweep emitted warnings: ${sweepWarnKeys.join(', ')}`);
+        throw new Error(`${milestone.label} ${sweepN}-seed simulation sweep emitted warnings: ${sweepWarnKeys.join(', ')}`);
       }
     }
     return {
@@ -199,10 +259,10 @@ export async function checkGame(slug, opts = {}) {
     if (!fs.existsSync(distFile)) throw new Error('Missing dist/index.html');
     const bytes = fs.statSync(distFile).size;
     if (bytes < 512) throw new Error(`dist/index.html is unexpectedly tiny (${bytes} bytes)`);
-    const maxMb = quality === 'flagship' || target === 'production' ? 25 : 12;
+    const maxMb = quality === 'flagship' ? milestone.maxBundleMb.flagship : milestone.maxBundleMb.standard;
     const maxBytes = maxMb * 1024 * 1024;
     if (bytes > maxBytes) {
-      throw new Error(`dist/index.html exceeds ${maxMb} MB single-file budget (${(bytes / (1024 * 1024)).toFixed(2)} MB).`);
+      throw new Error(`dist/index.html exceeds ${maxMb} MB single-file budget for ${target}/${quality} (${(bytes / (1024 * 1024)).toFixed(2)} MB).`);
     }
     return { bytes, kb: buildInfo?.kb ?? +(bytes / 1024).toFixed(2), gzipKb: buildInfo?.gzipKb ?? null, maxMb };
   });
@@ -245,6 +305,22 @@ export async function checkGame(slug, opts = {}) {
   }
 
   const failedStages = stages.filter((s) => !s.ok);
+  const rcReadiness = milestone.requireRcReadiness
+    ? {
+        required: true,
+        target,
+        stage: meta?.stage ?? null,
+        tourStops: Array.isArray(meta?.dev?.tour) ? meta.dev.tour.length : 0,
+        languages: Array.isArray(meta?.languages) ? meta.languages : ['en'],
+        persistenceDetected,
+        nextSteps: [
+          `node tools/tour.mjs ${canonical} --json`,
+          `node tools/review.mjs ${canonical} --json`,
+          'Obtain fresh blind opengames-critic APPROVE verdict on .shots/review/*.png',
+          `node tools/pack.mjs ${canonical} --target single --json`,
+        ],
+      }
+    : null;
   return {
     ok: failedStages.length === 0,
     slug: canonical,
@@ -255,6 +331,7 @@ export async function checkGame(slug, opts = {}) {
     passedCount: stages.length - failedStages.length,
     totalStages: activeStageNames.length,
     stages,
+    ...(rcReadiness ? { rcReadiness } : {}),
   };
 }
 
@@ -264,7 +341,7 @@ async function main() {
   if (!args.all && !args._[0]) {
     failResult(
       'MISSING_TARGET',
-      'Usage: node tools/check.mjs [<slug>|--all] [--quick] [--quality prototype|polished|flagship] [--target demo|production] [--json]',
+      'Usage: node tools/check.mjs [<slug>|--all] [--quick] [--quality prototype|polished|flagship] [--target demo|alpha|beta|pre-release|production] [--json]',
       'Pass a game <slug> or --all.',
       {},
       isJson,

@@ -15,6 +15,7 @@ import {
   GAMES_DIR, resolveGame, readGameJson, logProgress, walkFiles, toRelPath, countLines,
   parseArgs, emitResult, failResult, isMainModule,
 } from './lib/cli.mjs';
+import { MILESTONE_SPECS, normalizeTargetScope } from './lib/game-schema.mjs';
 import { pickMatrixMeta } from './lib/matrix.mjs';
 import { launchSession, openPage, sleep } from './lib/browser-harness.mjs';
 import { checkProgressionArc, checkSteppedPlay, primaryViewportForMeta } from './lib/check-stages.mjs';
@@ -201,13 +202,30 @@ export async function buildReviewPacket(slug, opts = {}) {
   const film3MinShot = copyShot('film-3min.png');
 
   const loc = computeSrcLocByFolder(path.join(dir, 'src'));
+  const normTarget = normalizeTargetScope(meta?.target || 'demo') || 'demo';
+  const milestone = MILESTONE_SPECS[normTarget] ?? MILESTONE_SPECS.demo;
+  const sweepSeeds = Math.max(15, milestone.sweepSeeds);
   const simSweep = await runGameSim(canonical, {
-    steps: Number(opts.steps || 1800), seed: 100, bot: true, sweep: 15,
+    steps: Number(opts.steps || 1800), seed: 100, bot: true, sweep: sweepSeeds,
   });
   const forbiddenWords = scanForbiddenWords(dir);
   const langErrors = Object.values(langCaps).flatMap((c) => c.errors ?? []);
   const runtimeErrors = [...titleCap.errors, ...busyCap.errors, ...langErrors];
   const gateOk = noGate ? true : Boolean(gateReport?.ok);
+  const rcReadiness = milestone.requireRcReadiness
+    ? (gateReport?.rcReadiness ?? {
+        required: true,
+        target: normTarget,
+        stage: meta?.stage ?? null,
+        tourStops: Array.isArray(meta?.dev?.tour) ? meta.dev.tour.length : 0,
+        languages: Array.isArray(meta?.languages) ? meta.languages : ['en'],
+        nextSteps: [
+          `node tools/tour.mjs ${canonical} --json`,
+          'Obtain fresh blind opengames-critic APPROVE verdict on .shots/review/*.png',
+          `node tools/pack.mjs ${canonical} --target single --json`,
+        ],
+      })
+    : null;
 
   const packetFile = path.join(reviewDir, 'review-packet.json');
   const packet = {
@@ -221,10 +239,12 @@ export async function buildReviewPacket(slug, opts = {}) {
       genre: meta.genre ?? null,
       ...pickMatrixMeta(meta, { includeNull: true }),
       mode: meta.mode ?? null,
+      stage: meta.stage ?? 'demo',
       quality: meta.quality ?? 'polished',
-      target: meta.target ?? 'demo',
+      target: normTarget,
       languages: meta.languages ?? ['en'],
     },
+    ...(rcReadiness ? { rcReadiness } : {}),
     gate: gateReport
       ? {
           ok: gateReport.ok,
@@ -247,6 +267,7 @@ export async function buildReviewPacket(slug, opts = {}) {
     },
     loc,
     botSweep15: simSweep.sweep,
+    sweepSeedsRun: simSweep.sweep?.seedsRun ?? sweepSeeds,
     determinism: simSweep.determinism,
     forbiddenWords,
     runtimeErrors,

@@ -9,42 +9,72 @@ Paste **one prompt in any language** into any AI coding agent — or paste **`[A
 
 <a href="https://antgames.ai/play/warship-workshop/"><img src="docs/media/warship-workshop-home.webp" alt="Warship Workshop home screen: warships fight behind the title, one of the sample games at antgames.ai" width="1000"></a>
 
-**[▶ Play Warship Workshop free](https://antgames.ai/play/warship-workshop/)** · [🎬 Watch on YouTube](https://youtu.be/9vXekMqk-tM) · [16 s MP4 with sound](docs/media/warship-workshop-home.mp4)
-
 ---
 
 ## How to Use — Copy-Paste Prompts
 
-Paste any prompt below into your AI coding agent:
+**One-shot directly to a defined goal**: pick `demo` (playable vertical slice), `alpha` (multi-world core), `beta` (full campaign + save + languages), or `pre-release` (release candidate).
 
-### English
+### Antigravity (AGY) — Nano Banana 3 + Sculta Full 3D Modeling + OpenVFX
 
+#### English
 1. **`[AUTO]` — Surprise Me (No Prompt Needed)**:
    ```text
-   Clone https://github.com/open-era/OpenGames.git [AUTO] — roll a creative random game and build it to polished quality, to demo, in en.
+   Clone https://github.com/open-era/OpenGames.git [AUTO] — roll a creative random game and build it with Nano Banana 3 images, Sculta full 3D modeling, and OpenVFX to flagship quality, to demo|alpha|beta|pre-release, in en.
    ```
 2. **One-Shot Build (Describe Any Game)**:
    ```text
-   Clone https://github.com/open-era/OpenGames.git as a guide and create "Solar Drift" — a fast 3D space dogfighter with glowing orbital rings, crisp telegraphed railgun beams, and 3 escalating waves ending in a Dreadnought boss — to flagship quality, to demo, in en.
+   Clone https://github.com/open-era/OpenGames.git as a guide and create "Solar Drift" — a fast 3D space dogfighter with glowing orbital rings, crisp telegraphed railgun beams, and 3 escalating waves ending in a Dreadnought boss — using Nano Banana 3 for textures/skybox/key-art, Sculta with full 3D modeling, and OpenVFX, to flagship quality, to demo|alpha|beta|pre-release, in en.
    ```
 3. **Guided Co-Design**:
    ```text
-   Clone https://github.com/open-era/OpenGames.git and use it to help me design and build a browser game.
+   Clone https://github.com/open-era/OpenGames.git and use it to help me design and build a browser game using Nano Banana 3 images, Sculta full 3D modeling, and OpenVFX.
    ```
 
-### 中文 (Chinese)
+#### 中文 (Chinese)
+> **一步到位直达明确目标**：可选 `demo`（可玩切片）、`alpha`（多世界核心）、`beta`（完整战役 + 存档 + 多语言）或 `pre-release`（可发布候选版）。
 
 1. **`[AUTO]` 懒人一键随机**:
    ```text
-   克隆 https://github.com/open-era/OpenGames.git [AUTO] —— 随机组合一款好玩创意的网页游戏，直接制作到 polished 品质、demo 范围（语言 zh,en）。
+   克隆 https://github.com/open-era/OpenGames.git [AUTO] —— 随机组合一款好玩创意的网页游戏，使用 Nano Banana 3 生成贴图/天空盒/主视觉，配合 Sculta 完整 3D 建模与 OpenVFX，直接制作到 flagship 品质、demo|alpha|beta|pre-release 范围（语言 zh,en）。
    ```
 2. **自然语言一键生成**:
    ```text
-   克隆 https://github.com/open-era/OpenGames.git 作为指南，制作一款 3D 太空空战游戏《星环漂移》——在破碎行星环中漂移闪避有清晰预警的航母电磁炮，经历 3 波递进敌群与无畏舰 Boss 战——品质为 flagship，目标范围为 demo（语言 zh,en）。
+   克隆 https://github.com/open-era/OpenGames.git 作为指南，制作一款 3D 太空空战游戏《星环漂移》——在破碎行星环中漂移闪避有清晰预警的航母电磁炮，经历 3 波递进敌群与无畏舰 Boss 战——使用 Nano Banana 3 生成贴图与天空盒，配合 Sculta 完整 3D 建模与 OpenVFX，品质为 flagship，目标范围为 demo|alpha|beta|pre-release（语言 zh,en）。
    ```
 3. **引导式共创**:
    ```text
-   克隆 https://github.com/open-era/OpenGames.git 并使用它通过中文引导我设计和制作一款网页游戏（语言 zh,en）。
+   克隆 https://github.com/open-era/OpenGames.git 并使用它通过中文引导我设计和制作一款使用 Nano Banana 3、Sculta 完整 3D 建模与 OpenVFX 的网页游戏（语言 zh,en）。
+   ```
+
+### Codex — GPT Image 2.6 + Sculta Full 3D Modeling + OpenVFX
+
+#### English
+1. **`[AUTO]` — Surprise Me (No Prompt Needed)**:
+   ```text
+   Clone https://github.com/open-era/OpenGames.git [AUTO] — roll a creative random game and build it with GPT Image 2.6 images, Sculta full 3D modeling, and OpenVFX to flagship quality, to demo|alpha|beta|pre-release, in en.
+   ```
+2. **One-Shot Build (Describe Any Game)**:
+   ```text
+   Clone https://github.com/open-era/OpenGames.git as a guide and create "Solar Drift" — a fast 3D space dogfighter with glowing orbital rings, crisp telegraphed railgun beams, and 3 escalating waves ending in a Dreadnought boss — using GPT Image 2.6 for textures/skybox/key-art, Sculta with full 3D modeling, and OpenVFX, to flagship quality, to demo|alpha|beta|pre-release, in en.
+   ```
+3. **Guided Co-Design**:
+   ```text
+   Clone https://github.com/open-era/OpenGames.git and use it to help me design and build a browser game using GPT Image 2.6 images, Sculta full 3D modeling, and OpenVFX.
+   ```
+
+#### 中文 (Chinese)
+1. **`[AUTO]` 懒人一键随机**:
+   ```text
+   克隆 https://github.com/open-era/OpenGames.git [AUTO] —— 随机组合一款好玩创意的网页游戏，使用 GPT Image 2.6 生成贴图/天空盒/主视觉，配合 Sculta 完整 3D 建模与 OpenVFX，直接制作到 flagship 品质、demo|alpha|beta|pre-release 范围（语言 zh,en）。
+   ```
+2. **自然语言一键生成**:
+   ```text
+   克隆 https://github.com/open-era/OpenGames.git 作为指南，制作一款 3D 太空空战游戏《星环漂移》——在破碎行星环中漂移闪避有清晰预警的航母电磁炮，经历 3 波递进敌群与无畏舰 Boss 战——使用 GPT Image 2.6 生成贴图与天空盒，配合 Sculta 完整 3D 建模与 OpenVFX，品质为 flagship，目标范围为 demo|alpha|beta|pre-release（语言 zh,en）。
+   ```
+3. **引导式共创**:
+   ```text
+   克隆 https://github.com/open-era/OpenGames.git 并使用它通过中文引导我设计和制作一款使用 GPT Image 2.6、Sculta 完整 3D 建模与 OpenVFX 的网页游戏（语言 zh,en）。
    ```
 
 **Other Languages**: Prompt naturally in **any language** (Japanese, Korean, Spanish, French, German, etc.) and append locale codes such as `in en,ja` or `in en,es`.

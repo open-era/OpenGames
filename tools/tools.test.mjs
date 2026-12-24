@@ -27,6 +27,10 @@ import {
   validateGameJson,
   validatePortalMeta,
   hasUrlOrEmail,
+  normalizeTargetScope,
+  MILESTONE_SPECS,
+  GAME_STAGES,
+  TARGET_SCOPES,
 } from './lib/game-schema.mjs';
 import {
   stripCommentsAndStrings,
@@ -135,6 +139,39 @@ test('game-schema.mjs: validates game.json and strict portal meta.json rules', (
     'neon-drift',
   );
   assert.equal(flagshipProd.valid, true);
+
+  // All 5 TargetScope milestones and expanded stage values must validate cleanly
+  for (const [target, stage] of [
+    ['demo', 'demo'],
+    ['demo', 'prototype'],
+    ['demo', 'slice'],
+    ['alpha', 'alpha'],
+    ['beta', 'beta'],
+    ['pre-release', 'pre-release'],
+    ['production', 'release'],
+  ]) {
+    const res = validateGameJson(makeValidGameMeta({ target, stage }), 'neon-drift');
+    assert.equal(res.valid, true, `${target}/${stage}: ${res.errors.join('; ')}`);
+  }
+
+  // TargetScope alias normalization and MILESTONE_SPECS invariants
+  assert.deepEqual([...TARGET_SCOPES], ['demo', 'alpha', 'beta', 'pre-release', 'production']);
+  for (const st of ['prototype', 'demo', 'slice', 'alpha', 'beta', 'pre-release', 'release']) {
+    assert.ok(GAME_STAGES.includes(st), `Expected GAME_STAGES to include ${st}`);
+  }
+  assert.equal(normalizeTargetScope('prerelease'), 'pre-release');
+  assert.equal(normalizeTargetScope('pre_release'), 'pre-release');
+  assert.equal(normalizeTargetScope('pre release'), 'pre-release');
+  assert.equal(normalizeTargetScope('RC'), 'pre-release');
+  assert.equal(normalizeTargetScope('  Alpha '), 'alpha');
+  assert.equal(MILESTONE_SPECS.demo.minTourStops, 0);
+  assert.equal(MILESTONE_SPECS.alpha.minTourStops, 2);
+  assert.equal(MILESTONE_SPECS.alpha.sweepSeeds, 5);
+  assert.equal(MILESTONE_SPECS.beta.minTourStops, 3);
+  assert.equal(MILESTONE_SPECS.beta.sweepSeeds, 10);
+  assert.equal(MILESTONE_SPECS['pre-release'].sweepSeeds, 20);
+  assert.equal(MILESTONE_SPECS['pre-release'].maxBundleMb.flagship, 40);
+  assert.equal(MILESTONE_SPECS.production.stage, 'release');
 
   const badQuality = validateGameJson(makeValidGameMeta({ quality: 'ultra-hd' }), 'neon-drift');
   assert.equal(badQuality.valid, false);

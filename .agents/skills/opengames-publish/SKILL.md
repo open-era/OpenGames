@@ -6,7 +6,7 @@ license: MIT
 
 # OpenGames Publish — 20-Stage Gate, Multi-Scene Tour, Blind Critic & Packaging
 
-Use this skill (and `docs/PUBLISH.md`) when completing **Gate 1 (`demo`)** or **Stage 4 / Gate 2 (`production`)** and exporting standalone or portal distribution packages.
+Use this skill (and `docs/PUBLISH.md`) when completing **`demo`**, **`alpha`**, **`beta`**, or **`pre-release`** (and backwards-compatible **`production`**) milestone gates and exporting standalone or portal distribution packages.
 
 ## 1. 20-Stage Mechanical Gate & Review Pack (`review.mjs` / `check.mjs`)
 
@@ -21,7 +21,7 @@ node tools/review.mjs <slug> --json
 ```
 
 Confirm all **20 stages** of `check.mjs` (invoked automatically by `review.mjs`) pass cleanly:
-1. **`meta` & Portal Rules**: Valid `game.json` (`stage: "release"` and `>= 3` `dev.tour` stops for `production`; `description` `80–500` chars & `<= 60` words with zero URLs/emails; `howToPlay` `2–5` steps of `20–200` chars; `cartridge.lifecycle` `GameLifecycleHooks` wired).
+1. **`meta` & Milestone Rules**: Valid `game.json` aligned with the chosen milestone (`alpha`: `stage` in `alpha..release`, `>= 2` `dev.tour` stops, 5-seed sweep; `beta`: `stage` in `beta..release`, `>= 3` `dev.tour` stops, `>= 2` locales, `SaveStore` persistence check, 10-seed sweep; `pre-release` / `production`: `stage` in `pre-release|release`, `>= 3` `dev.tour` stops, `>= 2` locales, `0` audit warnings, 20-seed sweep, strict portal listing `description` `80–500` chars & `<= 60` words with zero URLs/emails, `howToPlay` `2–5` steps of `20–200` chars, and `cartridge.lifecycle` hooks). Use `node tools/promote.mjs <slug> --to <alpha|beta|pre-release|production> --json` to upgrade metadata and audit readiness gaps.
 2. **Code & Determinism (`audit`, `unit`, `sim`, `build`, `size`)**: `<= 900`-LOC domain modules, pure deterministic `src/sim/` & `src/content/`, `tsc --noEmit`, unit tests, deterministic simulation sweep, and reproducible single-file bundle within size budget.
 3. **Studio Visual Craft Gates (`gallery-proof`, `gallery-vfx-coverage`, `hero-scale`, `anti-placeholder-and-bloom`, `progression-arc`, `i18n-hud-coverage`)**:
    - `?scene=gallery` renders non-empty studio pedestals (including bright mid-peak OpenVFX pedestals via `stage.vfx.showcase`) into `.shots/gallery.png`.
@@ -32,7 +32,7 @@ Confirm all **20 stages** of `check.mjs` (invoked automatically by `review.mjs`)
 
 ## 2. Multi-Scene & Multi-Language Tour (`node tools/tour.mjs`)
 
-For multi-scene or `production` games, execute the automated visual and WebAudio RMS tour across all `dev.tour` stops and `languages`:
+For `alpha`, `beta`, `pre-release`, or `production` games (any multi-scene game with `dev.tour`), execute the automated visual and WebAudio RMS tour across all `dev.tour` stops and `languages`:
 
 ```bash
 node tools/tour.mjs <slug> --json
