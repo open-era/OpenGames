@@ -25,6 +25,43 @@ import {
 
 const IS_WIN = process.platform === 'win32';
 
+/** Extract aggregate bounding box `{ min, max, size }` from a binary `.glb` JSON chunk (<1 ms). */
+function extractGlbBounds(glbBuf) {
+  try {
+    if (!glbBuf || glbBuf.length < 20 || glbBuf.readUInt32LE(0) !== 0x46546c67) return null;
+    const jsonLen = glbBuf.readUInt32LE(12);
+    if (glbBuf.readUInt32LE(16) !== 0x4e4f534a || 20 + jsonLen > glbBuf.length) return null;
+    const gltf = JSON.parse(glbBuf.subarray(20, 20 + jsonLen).toString('utf8'));
+    const accessors = gltf.accessors || [];
+    const posIndices = new Set();
+    for (const m of gltf.meshes || []) {
+      for (const p of m.primitives || []) {
+        if (typeof p.attributes?.POSITION === 'number') posIndices.add(p.attributes.POSITION);
+      }
+    }
+    const min = [Infinity, Infinity, Infinity];
+    const max = [-Infinity, -Infinity, -Infinity];
+    for (const idx of posIndices) {
+      const acc = accessors[idx];
+      if (Array.isArray(acc?.min) && Array.isArray(acc?.max) && acc.min.length >= 3) {
+        for (let i = 0; i < 3; i++) {
+          if (acc.min[i] < min[i]) min[i] = acc.min[i];
+          if (acc.max[i] > max[i]) max[i] = acc.max[i];
+        }
+      }
+    }
+    if (!Number.isFinite(min[0])) return null;
+    const r = (v) => +v.toFixed(3);
+    return {
+      min: min.map(r),
+      max: max.map(r),
+      size: [r(max[0] - min[0]), r(max[1] - min[1]), r(max[2] - min[2])],
+    };
+  } catch {
+    return null;
+  }
+}
+
 /** Locate native `sculta` binary or fall back to `npx -y sculta-3d` WASM. */
 export function findScultaRuntime(opts = {}) {
   const candidates = [];
@@ -134,24 +171,28 @@ export function evalSculta(scriptPath, opts = {}) {
     }
 
     let finalGlbSrc = rawGlb;
-    if (outPath && wantYUp && fs.existsSync(rawGlb)) {
-      const conv = runSculta(['convert', '--from-up', 'z', '--to-up', 'y', rawGlb, yUpGlb], {
+    // Note: `sculta eval --out *.glb` already exports standard glTF 2.0 Y-up (`+X right, +Y up, -Z forward` from Sculta's `+X,+Y,+Z`).
+    // Only invoke `sculta convert` if the caller explicitly requests Z-up (`--to-up z`).
+    if (outPath && !wantYUp && fs.existsSync(rawGlb)) {
+      const conv = runSculta(['convert', '--from-up', 'y', '--to-up', 'z', rawGlb, yUpGlb], {
         ...opts,
         runtime: evalRes.runtime,
       });
       if (conv.status !== 0) {
         const detail = (conv.stderr || conv.stdout || conv.error).trim();
-        throw Object.assign(new Error(`sculta Y-up convert failed: ${detail}`), { code: 'SCULTA_CONVERT_FAILED' });
+        throw Object.assign(new Error(`sculta Z-up convert failed: ${detail}`), { code: 'SCULTA_CONVERT_FAILED' });
       }
       finalGlbSrc = yUpGlb;
     }
 
     let bytes = 0;
     let rawBytes = 0;
+    let bbox = null;
     if (outPath) {
       fs.mkdirSync(path.dirname(outPath), { recursive: true });
       const rawBuf = fs.readFileSync(finalGlbSrc);
       rawBytes = rawBuf.length;
+      bbox = extractGlbBounds(rawBuf);
       if (wantGz) {
         const gzBuf = zlib.gzipSync(rawBuf, { level: 9 });
         fs.writeFileSync(outPath, gzBuf);
@@ -176,6 +217,7 @@ export function evalSculta(scriptPath, opts = {}) {
       out: outPath ? path.relative(ROOT, outPath).replace(/\\/g, '/') : null,
       render: opts.render ? path.relative(ROOT, path.resolve(opts.cwd ?? ROOT, opts.render)).replace(/\\/g, '/') : null,
       upAxis: wantYUp ? 'y' : 'z',
+      bbox,
       gzipped: wantGz,
       rawBytes,
       bytes,
@@ -188,17 +230,26 @@ export function evalSculta(scriptPath, opts = {}) {
 }
 
 /**
- * Batch-compile all `*.sculta` scripts under `games/<slug>/assets/sculta/` into Y-up `.glb.gz`
- * under `games/<slug>/assets/models/` + 4-view previews under `games/<slug>/.shots/sculta/`,
- * and optionally register them in `game.json` (`build.data`).
+ * Batch-compile all `*.sculta` scripts under `<gameDir>/assets/sculta/` (or `--dir`) into Y-up `.glb` or `.glb.gz`
+ * under `<gameDir>/assets/models/` (or `--out-dir`) + 4-view previews under `<gameDir>/.shots/sculta/`.
+ * Works on ANY folder path OR a `games/<slug>` name (registers in `game.json` only if `game.json` exists).
  */
-export function batchScultaGame(slug, opts = {}) {
+export function batchScultaGame(slugOrDir, opts = {}) {
   const gamesDir = opts.gamesDir ?? GAMES_DIR;
-  const canonical = resolveGame(slug, gamesDir);
-  const gameDir = path.join(gamesDir, canonical);
+  let canonical;
+  let gameDir;
+  const directAbs = path.resolve(opts.cwd ?? ROOT, slugOrDir);
+  if (fs.existsSync(directAbs) && fs.statSync(directAbs).isDirectory()) {
+    gameDir = directAbs;
+    canonical = path.basename(directAbs);
+  } else {
+    canonical = resolveGame(slugOrDir, gamesDir);
+    gameDir = path.join(gamesDir, canonical);
+  }
   const srcDir = path.resolve(gameDir, opts.dir || 'assets/sculta');
   const outDir = path.resolve(gameDir, opts.outDir || 'assets/models');
   const renderDir = opts.renderDir === false ? null : path.resolve(gameDir, opts.renderDir || '.shots/sculta');
+  const ext = opts.gzip === false ? '.glb' : '.glb.gz';
 
   if (!fs.existsSync(srcDir)) {
     throw Object.assign(new Error(`Sculta source folder not found: ${srcDir}`), { code: 'SCULTA_DIR_NOT_FOUND' });
@@ -215,7 +266,7 @@ export function batchScultaGame(slug, opts = {}) {
   const results = [];
   for (const file of scripts) {
     const base = file.slice(0, -'.sculta'.length);
-    const outFile = path.join(outDir, `${base}.glb.gz`);
+    const outFile = path.join(outDir, `${base}${ext}`);
     const renderFile = renderDir ? path.join(renderDir, `${base}.png`) : undefined;
     const r = evalSculta(path.join(srcDir, file), {
       ...opts,
@@ -226,13 +277,13 @@ export function batchScultaGame(slug, opts = {}) {
       scene: opts.scene !== false,
       toUp: opts.toUp ?? 'y',
     });
-    results.push({ id: `models/${base}.glb.gz`, relFile: `assets/models/${base}.glb.gz`, ...r });
+    results.push({ id: `models/${base}${ext}`, relFile: `assets/models/${base}${ext}`, ...r });
   }
 
   let registered = 0;
-  if (opts.register !== false) {
-    const metaPath = path.join(gameDir, 'game.json');
-    const meta = readGameJson(canonical, gamesDir);
+  const metaPath = path.join(gameDir, 'game.json');
+  if (opts.register !== false && fs.existsSync(metaPath)) {
+    const meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
     if (!meta.build || typeof meta.build !== 'object') meta.build = {};
     if (!meta.build.data || typeof meta.build.data !== 'object' || Array.isArray(meta.build.data)) {
       meta.build.data = {};
@@ -248,6 +299,8 @@ export function batchScultaGame(slug, opts = {}) {
     ok: true,
     slug: canonical,
     runtime: runtime.kind,
+    upAxis: String(opts.toUp ?? 'y').toLowerCase(),
+    axisNote: 'Sculta (+X right, +Y nose, +Z up) -> Y-up GLB (+X right, +Y up, -Z forward).',
     count: results.length,
     registered,
     models: results,
@@ -304,6 +357,7 @@ function main() {
         outDir: typeof args['out-dir'] === 'string' ? args['out-dir'] : undefined,
         renderDir: args['no-render'] ? false : (typeof args['render-dir'] === 'string' ? args['render-dir'] : undefined),
         toUp: typeof args['to-up'] === 'string' ? args['to-up'] : 'y',
+        gzip: !args['no-gzip'],
         register: !args['no-register'],
         critique: Boolean(args.critique),
         size: args.size ? Number(args.size) : 512,

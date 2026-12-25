@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { batchScultaGame, evalSculta, findScultaRuntime, getScultaInfo } from './sculta.mjs';
-import { scaffoldNewGame } from './new-game.mjs';
 
 const HAS_NATIVE_SCULTA = findScultaRuntime().kind === 'native';
 
@@ -34,6 +33,11 @@ test('sculta eval compiles watertight Y-up .glb.gz and 4-view studio preview PNG
   const res = evalSculta(scriptPath, { out: outGlbGz, render: outPng, toUp: 'y', cwd: dir });
   assert.equal(res.ok, true);
   assert.equal(res.upAxis, 'y');
+  assert.ok(res.bbox && Array.isArray(res.bbox.size));
+  // Sculta Z-up box(2, 1.2, 0.5) + core cyl(0.3, 0.65) -> Y-up GLB must keep height on Y (~0.65) and width on X (~2.0), NOT double-rotated!
+  assert.ok(Math.abs(res.bbox.size[0] - 2.0) < 0.15, `expected X width ~2.0, got ${res.bbox.size}`);
+  assert.ok(Math.abs(res.bbox.size[1] - 0.65) < 0.15, `expected Y height ~0.65, got ${res.bbox.size}`);
+  assert.ok(Math.abs(res.bbox.size[2] - 1.2) < 0.15, `expected Z length ~1.2, got ${res.bbox.size}`);
   assert.equal(res.gzipped, true);
   assert.ok(res.bytes > 100);
   const magic = fs.readFileSync(outGlbGz).subarray(0, 2);
@@ -42,13 +46,11 @@ test('sculta eval compiles watertight Y-up .glb.gz and 4-view studio preview PNG
   assert.ok(fs.statSync(outPng).size > 500);
 });
 
-test('batchScultaGame compiles assets/sculta/*.sculta and registers build.data in game.json', { skip: !HAS_NATIVE_SCULTA }, async (t) => {
+test('batchScultaGame works on any folder without game.json and supports --no-gzip (.glb)', { skip: !HAS_NATIVE_SCULTA }, async (t) => {
   const dir = await mkdtemp(path.join(tmpdir(), 'og-sculta-batch-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
-  const gamesDir = path.join(dir, 'games');
-  scaffoldNewGame({ slug: 'sculta-test-3d', mode: '3d', gamesDir, writeCatalog: false });
-
-  const scultaDir = path.join(gamesDir, 'sculta-test-3d', 'assets', 'sculta');
+  const gameDir = path.join(dir, 'my-vanilla-3d');
+  const scultaDir = path.join(gameDir, 'assets', 'sculta');
   fs.mkdirSync(scultaDir, { recursive: true });
   fs.writeFileSync(
     path.join(scultaDir, 'craft.sculta'),
@@ -56,13 +58,13 @@ test('batchScultaGame compiles assets/sculta/*.sculta and registers build.data i
     'utf8',
   );
 
-  const batch = batchScultaGame('sculta-test-3d', { gamesDir });
+  const batch = batchScultaGame(gameDir, { gzip: false });
   assert.equal(batch.ok, true);
   assert.equal(batch.count, 1);
-  assert.equal(batch.registered, 1);
-  assert.ok(fs.existsSync(path.join(gamesDir, 'sculta-test-3d', 'assets', 'models', 'craft.glb.gz')));
-  assert.ok(fs.existsSync(path.join(gamesDir, 'sculta-test-3d', '.shots', 'sculta', 'craft.png')));
-
-  const meta = JSON.parse(await readFile(path.join(gamesDir, 'sculta-test-3d', 'game.json'), 'utf8'));
-  assert.equal(meta.build.data['models/craft.glb.gz'], 'assets/models/craft.glb.gz');
+  assert.equal(batch.registered, 0);
+  const outGlb = path.join(gameDir, 'assets', 'models', 'craft.glb');
+  assert.ok(fs.existsSync(outGlb));
+  const magic = (await readFile(outGlb)).subarray(0, 4).toString('ascii');
+  assert.equal(magic, 'glTF');
+  assert.ok(fs.existsSync(path.join(gameDir, '.shots', 'sculta', 'craft.png')));
 });

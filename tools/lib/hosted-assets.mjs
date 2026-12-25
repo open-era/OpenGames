@@ -5,10 +5,12 @@ import path from 'node:path';
 import { parseArgs } from './cli.mjs';
 import { readBytes, readJson } from './companion-fetch.mjs';
 
-const SITE = 'https://openassets.antgames.ai';
+const SITE = 'https://openvfx.ai/assets';
+const LEGACY_SITE = 'https://openassets.antgames.ai';
 const NUMBERS = ['limit', 'max-kb', 'max-triangles', 'min-width', 'max-seconds'];
 const KEYWORDS = ['genre', 'type', 'format', 'out'];
 const HELP = `OpenAssets • CC0 art, models and audio from ${SITE}/
+Note: ${LEGACY_SITE}/ is deprecated and redirects to ${SITE}/.
 
   node tools/assets.mjs packs [--genre casual] [--type sprite]
   node tools/assets.mjs search <words> [--limit 10] [--format png] [--transparent]
@@ -55,7 +57,7 @@ function search(catalog, query, filters, packs) {
 async function download(asset, out, terms, request) {
   const { id, format, url, bytes, sha256, licenseId, license } = asset;
   if (!/^[a-z0-9-]+\/[a-z0-9-]+$/.test(id) || !/^(glb|png|webp|jpg|mp3|wav|ogg|hdr)$/.test(format) ||
-      url !== `${SITE}/files/${id}.${format}` || !/^[a-f0-9]{64}$/.test(sha256) ||
+      (url !== `${SITE}/files/${id}.${format}` && url !== `${LEGACY_SITE}/files/${id}.${format}`) || !/^[a-f0-9]{64}$/.test(sha256) ||
       !Number.isSafeInteger(bytes) || bytes < 1 || bytes > 256 * 1024 * 1024) throw new Error('Invalid asset metadata');
   if (licenseId !== 'cc0-1.0' || license !== terms.url) throw new Error('Expected a CC0 1.0 asset');
   const dest = path.resolve(out, id.replace('/', '--') + '.' + format);

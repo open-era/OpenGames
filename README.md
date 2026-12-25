@@ -1,31 +1,33 @@
-# OpenGames — Turn Any AI Coding Agent Into a 2D & 3D Browser Game Studio
+# OpenGames — Zero-Framework AI Browser Game Studio Toolbelt
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-emerald.svg)](./LICENSE)
-[![Engine: WebGL2 & Three.js](https://img.shields.io/badge/Engine-2D%20WebGL2%20%2B%203D%20Three.js-38bdf8.svg)](https://github.com/open-era/OpenGames)
-[![Works With: Any AI Coding Agent](https://img.shields.io/badge/AI%20Agents-Any%20AI%20coding%20agent-818cf8.svg)](#how-to-use--copy-paste-prompts)
+[![Stack: Vanilla WebGL2 / Canvas2D / Three.js](https://img.shields.io/badge/Stack-WebGL2%20%7C%20Canvas2D%20%7C%20Three.js-38bdf8.svg)](https://github.com/open-era/OpenGames)
+[![Tools: Sculta 3D · OpenVFX · OpenAssets · Playtest](https://img.shields.io/badge/Toolbelt-Sculta%20%C2%B7%20OpenVFX%20%C2%B7%20Playtest-818cf8.svg)](#the-4-tool-studio-stack)
 [![Live Showcase: antgames.ai](https://img.shields.io/badge/Play%20Live%20Games-antgames.ai-ffb23f.svg)](https://antgames.ai)
 
-Paste **one prompt in any language** into any AI coding agent — or paste **`[AUTO]`** to let it surprise you — and build a **playable 2D or 3D browser game**.
+Paste **one prompt in any language** into any AI coding agent — and build a **fast, offline-runnable, studio-grade 2D or 3D browser game** with **zero proprietary engine lock-in**.
 
-**Jump to:** [Antigravity (AGY)](#antigravity) · [OpenAI Codex](#codex) · [Any Other Coding Agent](#other-agents) · [Sample Games](#sample-browser-games-antgamesai)
+> **Why Zero-Framework (v2)?** Our controlled head-to-head [A/B benchmark](docs/BENCHMARK.md) proved that frontier coding models build **3.4× faster**, at **2.5× lower token cost**, and with **higher blind visual/UX quality** directly in standard Vanilla WebGL2 / Three.js + **Sculta 3D** + **OpenVFX** + **painted art** than inside a heavy proprietary engine wrapper and 20-stage gate. OpenGames v2 drops the proprietary engine completely and keeps only the 4 high-leverage, framework-agnostic tools.
+
+**Jump to:** [Antigravity (AGY)](#antigravity) · [OpenAI Codex](#codex) · [Any Other Coding Agent](#other-agents) · [The 4-Tool Stack](#the-4-tool-studio-stack) · [Sample Games](#sample-browser-games-antgamesai)
 
 ---
 
 ## How to Use — Copy-Paste Prompts
 
 > [!TIP]
-> Prompts default to `demo` — change to `alpha`, `beta`, or `pre-release` when needed. Prompt in **any language** and append locale codes like `in en,ja` or `in en,es`.
+> Prompts default to `demo` — change to `alpha`, `beta`, or `pre-release` when needed. Prompt in **any language** and append locale codes like `in en,zh` or `in en,ja`.
 
 <a id="antigravity"></a>
 <p><img src="docs/media/harness-antigravity.svg" alt="Antigravity (AGY) — Nano Banana 3, Sculta 3D, OpenVFX" width="100%"></p>
 
 1. **`[AUTO]` — Surprise Me (No Prompt Needed)**
    ```text
-   Clone https://github.com/open-era/OpenGames.git [AUTO] — roll a creative random game and build it with Nano Banana 3 images, Sculta full 3D modeling, and OpenVFX to flagship quality, to demo, in en.
+   Clone https://github.com/open-era/OpenGames.git [AUTO] — invent a creative browser game and build it directly in Vanilla WebGL2 or Three.js using Nano Banana 3 images, Sculta 3D modeling, OpenVFX, and tools/playtest.mjs to flagship quality, to demo, in en.
    ```
 2. **One-Shot Build (Describe Any Game)**
    ```text
-   Clone https://github.com/open-era/OpenGames.git as a guide and create "Solar Drift" — a fast 3D space dogfighter with glowing orbital rings, crisp telegraphed railgun beams, and 3 escalating waves ending in a Dreadnought boss — using Nano Banana 3 for textures/skybox/key-art, Sculta with full 3D modeling, and OpenVFX, to flagship quality, to demo, in en.
+   Clone https://github.com/open-era/OpenGames.git as your toolbelt and create "Solar Drift" — a fast 3D space dogfighter with glowing orbital rings, crisp telegraphed railgun beams, and 3 escalating waves ending in a Dreadnought boss — directly in Vanilla WebGL2 or Three.js using Nano Banana 3 for skyboxes/textures/key-art, Sculta 3D modeling, OpenVFX, and tools/playtest.mjs, to flagship quality, to demo, in en.
    ```
 
 <a id="codex"></a>
@@ -33,11 +35,11 @@ Paste **one prompt in any language** into any AI coding agent — or paste **`[A
 
 1. **`[AUTO]` — Surprise Me (No Prompt Needed)**
    ```text
-   Clone https://github.com/open-era/OpenGames.git [AUTO] — roll a creative random game and build it with GPT Image 2.6 images, Sculta full 3D modeling, and OpenVFX to flagship quality, to demo, in en.
+   Clone https://github.com/open-era/OpenGames.git [AUTO] — invent a creative browser game and build it directly in Vanilla WebGL2 or Three.js using GPT Image 2.6 images, Sculta 3D modeling, OpenVFX, and tools/playtest.mjs to flagship quality, to demo, in en.
    ```
 2. **One-Shot Build (Describe Any Game)**
    ```text
-   Clone https://github.com/open-era/OpenGames.git as a guide and create "Solar Drift" — a fast 3D space dogfighter with glowing orbital rings, crisp telegraphed railgun beams, and 3 escalating waves ending in a Dreadnought boss — using GPT Image 2.6 for textures/skybox/key-art, Sculta with full 3D modeling, and OpenVFX, to flagship quality, to demo, in en.
+   Clone https://github.com/open-era/OpenGames.git as your toolbelt and create "Solar Drift" — a fast 3D space dogfighter with glowing orbital rings, crisp telegraphed railgun beams, and 3 escalating waves ending in a Dreadnought boss — directly in Vanilla WebGL2 or Three.js using GPT Image 2.6 for skyboxes/textures/key-art, Sculta 3D modeling, OpenVFX, and tools/playtest.mjs, to flagship quality, to demo, in en.
    ```
 
 <a id="other-agents"></a>
@@ -45,12 +47,38 @@ Paste **one prompt in any language** into any AI coding agent — or paste **`[A
 
 1. **`[AUTO]` — Surprise Me (No Prompt Needed)**
    ```text
-   Clone https://github.com/open-era/OpenGames.git [AUTO] — roll a creative random game and build it with OpenAssets, Sculta full 3D modeling, and OpenVFX to flagship quality, to demo, in en.
+   Clone https://github.com/open-era/OpenGames.git [AUTO] — invent a creative browser game and build it directly in Vanilla WebGL2, Canvas2D, or Three.js using OpenAssets, Sculta 3D modeling, OpenVFX, and tools/playtest.mjs to flagship quality, to demo, in en.
    ```
 2. **One-Shot Build (Describe Any Game)**
    ```text
-   Clone https://github.com/open-era/OpenGames.git as a guide and create "Solar Drift" — a fast 3D space dogfighter with glowing orbital rings, crisp telegraphed railgun beams, and 3 escalating waves ending in a Dreadnought boss — using OpenAssets for art/textures/audio, Sculta with full 3D modeling, and OpenVFX, to flagship quality, to demo, in en.
+   Clone https://github.com/open-era/OpenGames.git as your toolbelt and create "Solar Drift" — a fast 3D space dogfighter with glowing orbital rings, crisp telegraphed railgun beams, and 3 escalating waves ending in a Dreadnought boss — directly in Vanilla WebGL2 or Three.js using OpenAssets for art/textures/audio, Sculta 3D modeling, OpenVFX, and tools/playtest.mjs, to flagship quality, to demo, in en.
    ```
+
+---
+
+## The 4-Tool Studio Stack
+
+No proprietary engine, no `GameCartridge` boilerplate, no 10-minute gate waits. Every CLI tool works on **any** HTML5 game:
+
+```sh
+# 1. Sculta 3D — compile multi-part .sculta scripts into watertight Y-up .glb/.glb.gz + 4-view PNGs (~5 ms/mesh)
+node tools/sculta.mjs batch games/<slug> --no-gzip --json
+
+# 2. OpenVFX — search 7,130+ effects & bundle a single offline JS file for any WebGL2 / Canvas2D / Three.js game
+node tools/vfx.mjs fetch "explosion" "laser beam" "shield bubble" --out games/<slug>/assets/vfx/openvfx-bundle.js --json
+
+# 3. OpenAssets — search & fetch CC0 1.0 art, models, textures, and audio (https://openvfx.ai/assets/)
+node tools/assets.mjs search spaceships --type sprite --json
+
+# 4. 30-Second Universal Playtest Verifier — live Chromium FPS, 0 errors, offline check, EN/ZH toggle, Escape pause & 5 PNGs
+node tools/playtest.mjs games/<slug>/dist/index.html --json
+
+# Local preview & multi-target export (single-file HTML5, itch.io zip, GitHub Pages, PWA, portal)
+node tools/serve.mjs games/<slug>/dist/index.html --port 8080
+node tools/pack.mjs games/<slug> --target single,itch --json
+```
+
+**Guides:** [AGENTS.md](AGENTS.md) · [Sculta 3D](docs/SCULTA.md) · [OpenVFX](docs/OPENVFX.md) · [Playtest Verifier](docs/PLAYTEST.md) · [A/B Benchmark](docs/BENCHMARK.md)
 
 ---
 

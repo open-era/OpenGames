@@ -50,7 +50,7 @@ function hostedFixture() {
   const downloads = [];
   const request = async (url, opts) => {
     assert.equal(opts.redirect, 'error');
-    if (url === 'https://openassets.antgames.ai/catalog.json') return Response.json(catalog);
+    if (url === 'https://openvfx.ai/assets/catalog.json') return Response.json(catalog);
     downloads.push(url);
     return new Response(data);
   };

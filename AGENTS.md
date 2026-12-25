@@ -1,90 +1,40 @@
-# OpenGames — Universal Multi-Wave Studio Rules (`AGENTS.md`)
+# OpenGames v2 — Zero-Framework AI Browser Game Studio (`AGENTS.md`)
 
-## Reusable game assets
+> **Zero-Framework Rule:** Build directly in **Vanilla WebGL2, Canvas2D, or Three.js** inside `games/<slug>/` and bundle into a 100% offline single-file `games/<slug>/dist/index.html` (0 external CDN calls). Everything you need is on this page — **do NOT read `docs/*.md` or `tools/*.mjs` source files**; start building immediately on Turn 1.
 
-For original art and audio, consult [OpenAssets](https://openvfx.ai/assets/) ([repo](https://github.com/open-era/OpenAssets); `https://openassets.antgames.ai/` is deprecated and redirects to `https://openvfx.ai/assets/`), its [index](https://openvfx.ai/assets/index.json) and [agent guide](https://openvfx.ai/assets/llms.txt). For offline search, clone it beside OpenGames once with `git clone https://github.com/open-era/OpenAssets.git ../OpenAssets`. From OpenGames, run `node tools/assets.mjs search <words> --genre <genre> --type <type> --json`, inspect dimensions or model extensions, then fetch only suitable files with `node tools/assets.mjs fetch <id> --out games/<slug>/assets`. Check the [CC0 1.0 asset dedication](https://github.com/open-era/OpenAssets/blob/main/LICENSE.txt) before packaging.
+## 1. The 4 Fast Studio Tools (Run Asset Steps in Parallel on Turn 1)
 
-The assets command can also read the hosted catalog directly. Use `--online` to override a local checkout. For [Ant Games](https://antgames.ai/), `node tools/antgames.mjs <slug> --json` checks current listing rules and prints a local draft.
+1. **Sculta 3D (`tools/sculta.mjs`):** Multi-part watertight `.glb` models (~5 ms/mesh) + 4-view studio PNGs.
+   - Model noses along **`+Y`** and up along **`+Z`** in `.sculta`; `batch` converts automatically to Y-up GLB (`+Y_sculta -> -Z_forward`, `+Z_sculta -> +Y_up`) and prints exact `bbox` sizes.
+   - Always use `smooth(35) | unwrap(45)` and named `mat(...)`. Inspect `.shots/sculta/*.png` once with `Read`.
+   ```sh
+   node tools/sculta.mjs batch games/<slug> --no-gzip --json
+   ```
+2. **Painted Art, Per-World Skyboxes & Audio:**
+   - Launch image generation **in parallel** on Turn 1: **1 distinct seamless 360° equirectangular skybox per world** (never re-tint 1 skybox), 2 seamless PBR textures (environment + actor/hull), and 1 title crest emblem (mask dark backgrounds with 1 line of CSS `mask-image: radial-gradient(...)` or `mix-blend-mode: screen` — never waste time writing PNG alpha-keying scripts).
+   - **Antigravity:** Nano Banana 3 (`image-generator`). **Codex:** GPT Image 2.6. **Other agents / CC0 audio & art:** `node tools/assets.mjs search <words> --type <type> --json` & `fetch <id> --out games/<slug>/assets`.
+3. **Standalone OpenVFX (`tools/vfx.mjs`):** 1-command offline JS bundle for explosions, hit sparks, shields, and floating damage/combo popups (`https://openvfx.ai/`):
+   ```sh
+   node tools/vfx.mjs fetch "fire explosion" "shield ripple" "damage number" --host canvas2d --archetype vehicle --out games/<slug>/assets/vfx/openvfx-bundle.js --json
+   ```
+   Inline `openvfx-bundle.js` into `dist/index.html` and mount on a transparent `<canvas id="vfx-overlay">` over your 2D/3D canvas:
+   ```js
+   const fx = OpenVFX.createVfx({ effects: OpenVFX.EFFECTS, theme: OpenVFX.neon, yDown: true, sceneImage: false, unit: 64 });
+   const bridge = OpenVFX.createCanvas2dBridge();
+   fx.play('explosion.cluster', { x: sx, y: sy, element: OpenVFX.fire });
+   fx.play('text.damage-number', { x: sx, y: sy - 20, text: '+250' });
+   // Each frame: fx.update(Math.min(dt, 0.05)); vfxCtx.clearRect(0, 0, w, h); bridge.draw(vfxCtx, fx);
+   ```
+   *(Use one-shot burst effects; avoid looping `sustained` effects unless stopped explicitly.)*
+4. **Universal 15-Second Playtest Verifier (`tools/playtest.mjs`):**
+   ```sh
+   node tools/playtest.mjs games/<slug>/dist/index.html --json
+   ```
+   Open the 5 captured PNGs in `.shots/playtest/` with `Read`. Fix all real visual/runtime defects in **one** batched edit pass, rebuild, and re-run `playtest.mjs` once to confirm `ok: true` (aim for **1–2 playtest runs max**, never burn extra loops on micro-tweaks).
 
-## Built-In OpenVFX Pipeline (Sole VFX System)
+## 2. Non-Negotiable Craft Bar (Get Right on Pass 1)
 
-All OpenGames effects across `Stage2D`, `StageCanvas2D`, and `Stage3D` run through the built-in [OpenVFX](https://openvfx.ai/) pipeline ([guide](docs/OPENVFX.md), [1-screen API ref](docs/QUICKREF.md)) via its **Website API** (`https://openvfx.ai/api/search`) or **MCP server** (`https://openvfx.ai/mcp`, `.mcp.json`) — never vendor large effect trees into git and never write manual throwaway particle systems.
-- **Turn 1 Zero-Exploration Bootstrap**: Read ONLY `docs/QUICKREF.md` + `docs/OPENVFX.md` — **NEVER pre-read, grep, `sed`, or inspect `engine/**`, `tools/**`, `docs/API.md`, or `.cache/**`** (fix any TypeScript/audit error directly from compiler output instead of scanning source!). Run ONE command: `node tools/new-game.mjs <slug> ... --clean --vfx-queries "<q1>,<q2>,..."` (`new-game.mjs` always auto-binds & prewarms OpenVFX into `game.json` + `.cache/openvfx/`, printing `use`/`params`/`variants`; re-bind anytime via `node tools/vfx.mjs bind <slug> --replace "<q1>" ...`). `build.mjs` automatically deduplicates `engine/vfx/` and bundles the host-scoped slim runtime (`openvfx-opengames2d.js` / `canvas2d` / `opengames3d`).
-- **Stage Bridge Essentials**: Create stage with `sound: false` when `onAudio` handles SFX (`StageVfx` defaults `feel: false` so shake/hitstop never double-stack on `frame.juice`; opt in via `feel: true`); call `stage.vfx.prewarm()` + `stage.warmup?.()` at boot to eliminate mid-combat shader hitches; `tools/vfx.mjs bind` applies `subjectArchetype`-aware semantic filtering automatically; play via `stage.vfx.play`/`cue`/`sequence`/`compose`; bind actor-following auras with `stage.vfx.track(key, id, x, y, active, opts)`; emit throttled anti-overlap combat/score numbers with `stage.vfx.popup(text, x, y, { targetKey, minY, ... })`; drive `?scene=gallery` VFX pedestals via `stage.vfx.showcase(items, frame.time)` (omitting `period`); use `meta.titleLayout: 'top-crest' | 'bottom-bar'` so the title never blocks the hero; tint bright terrains (`tint`) on dark arenas for crisp contrast; register every `ctx.t(...)` key in `meta.i18n` (Stage 16 fails on leaked dot-separated keys like `hud.score`); and keep `botInput` surviving 180s with `0` restarts so boss waves appear in `film-3min.png`.
-
-OpenGames is a zero-server 2D & 3D TypeScript browser game engine (`@engine`, `@engine/2d`, `@engine/3d`, `@engine/vfx`) and studio toolchain. Games live in `games/<slug>/` and verify locally via `node tools/*.mjs`. Canonical prompt format:
-`create <game> with <style> — <gameplay> — to <prototype|polished|flagship> quality, to <demo|alpha|beta|pre-release|production>`
-
-## 1. Link Bootstrap, 5-Slot Prompt Parser & Kickoff
-
-- **Link Bootstrap**: If given an OpenGames repo URL outside the workspace, run `git clone <REPO_URL> opengames`, `cd opengames`, and `npm install` (`npm.cmd install` on Windows PowerShell if `.ps1` scripts are restricted), then follow this file.
-- **`[AUTO]` Surprise-Me Mode**: When the prompt includes `[AUTO]` (or "surprise me" / "too lazy to prompt" / "随机生成"), skip ALL kickoff questions, run `node tools/new-game.mjs --auto --json` (pass any partial locks like `--mode 3d`, `--quality flagship`, `--i18n zh,en`, or `--seed <n>`) to roll a cohesive warning-free matrix, invent a catchy title & minute-1 hook, and build + verify end-to-end immediately!
-- **Semantic & Multilingual Prompt Mapping**: Never require users to type exact English kebab-case matrix IDs word-for-word; map natural descriptions in **any language** semantically by meaning/vibe to the best-fit axes (or `custom` + overrides), and pass requested locales via `--i18n`.
-- **Parse the 5 Prompt Slots First**:
-  1. `game`: `title`, kebab-case `slug`, `genreId` (100 genres in `docs/MATRIX.md`), `playStyle` (40 play styles), `cameraStyle` (32 cameras), `mode` (`2d` | `canvas2d` | `3d` | `custom`), `orientation` (`landscape` | `portrait` | `any`), and `genreProfile` (`avatar-action` | `platformer` | `pointer-puzzle` | `tactical-strategy` | `physics-builder` | `narrative-rpg` | `custom`)
-  2. `style`: `artStyle` (100 art directions in `docs/MATRIX.md` via `--art`, e.g. `dark-gothic`, `hand-painted-parchment`, `pixel-16bit`, `risograph-duotone`, `gouache-storybook`, `cozy-pastel`, `ink-cel-manga`, `sumi-e-wash`, `comic-halftone`, `ukiyo-woodblock`, `art-deco-gilded`, `tarot-occult`, `neon-noir-rain`, `porcelain-delft`, `cassette-futurism`, `obsidian-gold-lacquer`, `ceramic-kintsugi`, `minimal-zen-sand`, `cartographic-atlas`, `mayan-jade-carving`, `neon-cyber`, `orbital-hdr`, `custom`) + `lightingMood` (`--lighting`, 32 moods) + `colorPaletteMood` (`--palette`, 15 moods incl. `colorblind-okabe-ito`, `colorblind-deuteranopia-safe` & `high-contrast-accessible`) + `themeOverrides` (`bloomStrength: 0` allowed for crisp pixel/ink/painterly/tabletop)
-  3. `gameplay`: core verb, minute-1 hook, `pacing` (`--pacing`), `controlScheme` (`--controls`), `failStateStyle` (`--fail-state`), `combatStyle` (`--combat`), `aiBehavior` (`--ai`), `vfxDensity` (`--vfx`), `sessionLength` (`--session`), `economyModel` (`--economy`), `narrativeDelivery` (`--narrative`), `physicsFeel` (`--feel`), `cameraJuice` (`--cam-juice`), `progressionCurve` (`--prog-curve`), `worldScale` (`--world-scale`), `soundMix` (`--sound-mix`), `uiDensity` (`--ui-density`), `accessibilityPreset` (`--a11y`), `proceduralAudioFoley` (`--foley`), `animationStyle` (`--anim`), `scoringStructure` (`--scoring`), fair telegraphed hazards/clues (`resolveTelegraphSec` `>= 0.50s` floor), win/lose rules (`games/<slug>/DESIGN.md`)
-  4. `quality` (`CraftBar`): `prototype` | `polished` *(default)* | `flagship`
-  5. `target` (`TargetScope`): `demo` *(default, vertical slice)* | `alpha` *(multi-world core)* | `beta` *(campaign + save + i18n)* | `pre-release` *(release candidate)* | `production` *(compat full-release alias)*
-- **CRITICAL — Never Nag When Answered**: If the user already specified `game` + `style` + `gameplay` (or requested autonomous mode), **do NOT ask redundant multiple-choice questions** — fill defaults (`polished`, `demo`, `en`) for omitted minor slots and start building immediately!
-- **5-Question Multiple-Choice Blueprint (Only When Major Axes Are Blank)**: Ask **at most 5 unresolved questions in ONE batch** via your native question tool (`ask_question`, `AskUserQuestion`, `request_user_input`, `AskQuestion`, `ask_followup_question`) or the 4-line Quick Blueprint Card (`1a 2c 3a 4a` / `defaults`) in plain-text terminals (`.agents/skills/opengames-kickoff/SKILL.md`):
-  - **Q1 Dimension & Renderer**: `2d` WebGL2 (`Stage2D`) | `canvas2d` / `custom` (illustrated, pixel art, board/card/puzzle, custom shaders) | `3d` isometric tactical (`Stage3D`) | `3d` chase/flight/first-person
-  - **Q2 Genre & Minute-1 Hook**: `Action / Survivor / Shooter` | `Precision Platformer` | `Puzzle / Card / Board` | `Strategy / Tower Defense` | `Physics / Builder / RPG / Custom`
-  - **Q3 Visual Direction**: `custom` (any art direction: hand-painted, ink, watercolor, gothic, pixel, tabletop, anime) | `neon-cyber` | `sunny-stylized` | `retro-crt` | `tactical-clean` | `orbital-hdr`
-  - **Q4 Controls & Audio Mood**: `Universal KB+Mouse+Gamepad+Touch` | `Pointer / Tap First` | `KB+Gamepad Precision`; `MusicMoodId`: `arcade-drive` | `synthwave-pulse` | `cozy-chiptune` | `tactical-ambient` | `custom` | `none`
-  - **Q5 Scope & Language**: `demo` (Vertical Slice) | `alpha` (Multi-World Core) | `beta` (Campaign + Save + i18n) | `pre-release` (Release Candidate; `production` alias); `en` default (`en,zh` for `beta+`) vs `--i18n en,zh,...`
-
-## 2. The 5 Non-Negotiable Anti-Rubbish Studio Mandates (`polished` & `flagship`)
-
-1. **Mandate 1 — Zero Primitive Placeholder Art & Universal 4 Visual Slots (Sculta 3D + Harness Image Gen)**:
-   Never ship raw SDF circles/boxes/polygons on a wireframe grid or primitive Three.js `Box`/`Sphere`/`Cylinder`/`Cone` actor mashups. Cover all **4 universal visual slots** for any genre/theme: **(1) backdrop/environment**, **(2) playfield surface**, **(3) actor/prop material or Sculta `.glb.gz`**, and **(4) title emblem**. For 3D titles, **both Antigravity (AGY) and Codex MUST use Sculta (`node tools/sculta.mjs batch <slug>`, [guide](docs/SCULTA.md)) for full multi-part beveled/sculpted `.glb.gz` 3D modeling** (5ms/mesh pure-Rust/WASM with 4-view studio PNGs, loaded via `loadNormalizedGlb`; Blender `tools/blender.mjs` optional), paired with painted PBR textures, equirectangular skyboxes, and title key-art (`loadTexture3D`): **Antigravity (AGY) uses Nano Banana 3 (`image-generator`)**, **Codex uses GPT Image 2.6**. For 2D titles, use painted art / pre-rendered lit sprite sheets, `bakeTerrain`, or `>= 6–12`-part per-pixel-lit `gouache`/`gloss` articulated rigs with contact shadows. (`prototype` is the *only* tier permitted to use greybox primitives.)
-2. **Mandate 2 — Asset Gallery Proof First (`node tools/gallery.mjs <slug>`)**:
-   Declare `cartridge.gallery` and implement `?scene=gallery` showcasing every hero, enemy, boss, prop, tile, and VFX isolated on studio pedestals. Run `node tools/gallery.mjs <slug> --json` and **open `games/<slug>/.shots/gallery.png` with `Read` BEFORE assembling gameplay**. Reject and rebuild any flat, untextured, or poorly proportioned asset immediately.
-3. **Mandate 3 — Framing, Depth, Intentional Lighting & Bespoke Identity (`1280×720`)**:
-   - **Focal Scale**: Hero screen size MUST be **`>= 48 px`** (`>= 64–96 px` for platformers/brawlers/action), or primary focal subject (`focalSubjectSizePx`, e.g. tile/card/unit) **`>= 36 px`** for non-avatar `genreProfile`s (`pointer-puzzle`, `tactical-strategy`, `physics-builder`, `narrative-rpg`, `custom`) — never draw tiny specks in an empty void.
-   - **Depth & Lighting**: Render **`>= 5` depth layers** for action/platformer/3D worlds (`>= 3` layered surface/material/FX planes for board/card/puzzle/tabletop `genreProfile`s). When HDR bloom is used, keep it **tight (`threshold >= 0.88`, `strength <= 0.26`)** — or set `bloomStrength: 0` for crisp pixel-art, ink, painterly, or matte tabletop games.
-   - **Bespoke `mountHud`**: Every `polished`/`flagship` game MUST mount its own art-directed, world-themed `src/ui/hud.ts` via `cartridge.mountHud(ctx)` (cockpit MFD, brass/wood frames, parchment banners, storybook ribbons). Generic fallback debug chips fail `audit.mjs` and `check.mjs`!
-4. **Mandate 4 — Multi-Wave Studio Architecture (`900` LOC Module Cap, Never 1-Shot Toy Rush)**:
-   - Domain modules (`actors`, `terrain`, `shaders`, `levels`, `hud`, `audio`) may scale cleanly up to **`900` lines** per `.ts` file so craft is never choked (strict TS, zero `any`, zero `@ts-ignore`).
-   - Build in three deliberate studio waves (fan out via subagents / `node tools/branch.mjs` when available):
-     - **Wave 1 (Turn-1 Bootstrap, Design & Art Proof)**: Read `docs/QUICKREF.md` + `docs/OPENVFX.md` (+ `docs/SCULTA.md` for 3D) $\rightarrow$ `new-game.mjs --clean --vfx-queries "..."` (auto-binds & prewarms OpenVFX) $\rightarrow$ `DESIGN.md` $\rightarrow$ Sculta `.glb.gz` / painted PBR textures / Blender / Terrain assets (`sculta.mjs`, `blender.mjs`, `art.mjs`) $\rightarrow$ `?scene=gallery` (`stage.vfx.showcase`) + `gallery.mjs` + inspect `.shots/gallery.png`.
-     - **Wave 2 (Pure Sim, Telegraphs & Bots)**: Deterministic `src/sim/` & `src/content/`, telegraphed enemy attacks (**`>= 0.5s` wind-up** before damage), escalating 3-minute wave/mechanic arc, skill-scaled `botInput` (`ctx.skill`), verified via `audit.mjs` + `sim.mjs --bot --agency`.
-     - **Wave 3 (5-Layer World, OpenVFX, Bespoke HUD & Single-Pass Check)**: Multi-layer lit stage (`stage.vfx.play`/`track`/`popup`, `meta.titleLayout`), `src/ui/hud.ts` (`mountHud`, 100% `ctx.t`), `visualMetrics`, event-driven `frame.juice`, layered `onAudio`, single-pass `build.mjs` + `gallery.mjs` + `snap.mjs --at 0,25` visual inspect $\rightarrow$ `review.mjs` + blind `opengames-critic`.
-5. **Mandate 5 — 20-Stage Mechanical Gate + Mandatory Closed-Loop Blind Critic (`opengames-critic`)**:
-   - Pass `node tools/review.mjs <slug> --json` (executes all **20 stages** of `check.mjs` — including Stage 11 feel ceilings `simFrozenPct <= 12%` & `meanTrauma <= 0.55`, Stage 16 raw i18n key leak detection, `gallery-proof`, `hero-scale`, `anti-placeholder-and-bloom`, and 3-minute `progression-arc` — and captures `.shots/review/*.png`).
-   - **HARD RULE (Closed-Loop Repair)**: The agent that wrote the game code is **FORBIDDEN** from approving its own screenshots. Run the closed loop **`review.mjs` → fresh blind read-only `opengames-critic` subagent** (`.agents/skills/opengames-critic/SKILL.md` judging `.shots/review/{gallery,title-1280x720,busy-play-1280x720,film-3min,lang-xx}.png` against the 12-Point Automatic Rejection Rubric) **→ P0 repair pass → re-verify until `12/12 APPROVE`** before handoff!
-
-## 3. Scaffold, `quality` × `target` Matrix & Hard Engine Invariants
-
-- **Scaffold (36-Axis Matrix — see `docs/MATRIX.md`, `--auto`, `--list-matrix`, or `--preview`)**: `node tools/new-game.mjs [<slug>] [--auto [--seed <n>]] --title "<Title>" [--from-prompt "<concept>"] [--genre-id <id>] [--art <style>] [--play <style>] [--camera <cam>] [--setting <world>] [--loop <loop>] [--audio <style>] [--physics <model>] [--players <mode>] [--difficulty <curve>] [--world-gen <gen>] [--hud-style <hud>] [--tone <tone>] [--lighting <mood>] [--meta-prog <meta>] [--pacing <id>] [--controls <id>] [--palette <id>] [--fail-state <id>] [--combat <style>] [--ai <behavior>] [--vfx <density>] [--session <len>] [--economy <id>] [--narrative <id>] [--feel <id>] [--cam-juice <id>] [--prog-curve <id>] [--world-scale <id>] [--sound-mix <id>] [--ui-density <id>] [--a11y <id>] [--foley <id>] [--anim <id>] [--scoring <id>] [--mode <2d|canvas2d|3d|custom>] [--orientation <landscape|portrait|any>] [--archetype action|pointer|blank] [--profile <GenreProfile>] [--preset <id|custom>] [--music <mood|custom|none>] --quality <prototype|polished|flagship> --target <demo|alpha|beta|pre-release|production> --description "<gameplay>" --json`
-- **`quality` × `target` One-Shot Execution** *(always deliver straight to the requested `target` in one run — never stop early at `demo` when `alpha`, `beta`, or `pre-release` is requested!)*:
-  - `prototype`: Fast greybox mechanics test (primitives allowed), procedural audio, bot + `sim.mjs` + `check.mjs --quick`.
-  - `polished` *(default)*: Full Mandates 1–5 (Sculta `.glb.gz` / lit rigs, painted PBR / baked terrain, `gallery.mjs` proof, 5-layer depth, tight bloom, bespoke `mountHud`, 20-stage `review.mjs`, blind `opengames-critic` `APPROVE`).
-  - `flagship`: Full Sculta multi-part `.glb.gz` modeling (`tools/sculta.mjs` / `loadNormalizedGlb`) + harness-painted PBR textures/skyboxes/key-art (**AGY → Nano Banana 3**, **Codex → GPT Image 2.6**; Blender optional) + `<script type="application/octet-stream">` progressive streaming, 60 FPS `QualityGovernor`, `tour.mjs`, 20-stage `review.mjs`, blind `opengames-critic` `APPROVE`.
-  - `demo` *(Stage 1)*: Complete 3–10 min playable vertical slice (`dist/index.html`, <= 12MB / 25MB flagship).
-  - `alpha` *(Stage 2)*: Multi-world `ContentRegistry` (`src/content/registry.ts` auto-scaffolded), `>= 2` biomes/bosses & `dev.tour` stops, 5-seed `sim` sweep (<= 18MB / 30MB flagship).
-  - `beta` *(Stage 3)*: Full campaign (`>= 3` worlds/bosses) + versioned `SaveStore` (`src/persistence.ts` auto-scaffolded), `>= 2` locales, `>= 3` `dev.tour` stops, 10-seed `sim` sweep (<= 25MB / 35MB flagship).
-  - `pre-release` / `production` *(Stage 4 / RC Gate)*: Full campaign + save + i18n + strict portal metadata, `0` audit warnings, 20-seed `sim` sweep (<= 25MB / 40MB flagship), `tour.mjs` + `review.mjs` + blind `opengames-critic` `APPROVE` + `pack.mjs`. *(Existing demos can also promote via `tools/promote.mjs`.)*
-- **Pure Deterministic `src/sim/` & `src/content/`**: NO `Math.random()`, NO `Date.now()`/`performance.now()`, NO `window`/`document`/`localStorage`, and NO value imports from `@engine/2d`, `@engine/3d`, `@engine/vfx`, render, UI, or audio. Use `ctx.rng` and `normalizeSafe2D`/`normalizeSafe3D`.
-- **Engine-Owned Runtime**: Import only `@engine` (`findPathGrid`/`findPathHex`, `createDeck`, `createFsm`, `createTurnQueue`, `createSaveStore`, `createRegistry`, `steering`/`status-effects`/`worldgen`/`director`), `@engine/vfx` (`defineEffect`, themes and handles) and `@engine/2d` (`Stage2D`, `StageCanvas2D`, `bakeProceduralSurface`) or `@engine/3d` (`Stage3D`). Boot exclusively via `startGame(cartridge)` (never write raw `requestAnimationFrame` or custom `window.__GAME__`). Always implement `inspect`, `botInput`, `gallery`, `mountHud`, and `visualMetrics` (plus optional `mountScreen` for custom Title/Results/Pause UI).
-
-## 4. Verification Pipeline, Export & Skills Map
-
-```bash
-node tools/gallery.mjs <slug> --json                    # Wave 1: Render ?scene=gallery -> inspect .shots/gallery.png with Read
-node tools/audit.mjs <slug> --json                      # Wave 2: <=900 LOC, pure sim/content, bespoke HUD, tsc --noEmit (<200ms)
-node tools/sim.mjs <slug> --steps 1800 --bot --agency --json # Wave 2: Headless sim + skill/AFK agency probe (<300ms)
-node tools/snap.mjs <slug> --at 0,5,15 --build --json   # Wave 3: Fast ~2-3s multi-moment visual & VisualMetrics inspector
-node tools/dev.mjs <slug>                               # Human playtest: Live-reload esbuild dev server (localhost:4173)
-node tools/build.mjs <slug> --json                      # Wave 3: Single-file HTML5 + octet-stream asset bundle
-node tools/promote.mjs <slug> --to alpha --json         # Promote step-by-step: alpha | beta | pre-release | production
-node tools/review.mjs <slug> --json                     # Gate: 20-stage check.mjs + .shots/review/*.png -> spawn opengames-critic!
-node tools/pack.mjs <slug> --target single --out <dir> --json # Export: single | pages | itch | portal | pwa
-```
-
-| Stage / Gate | Skill & Reference Docs | Primary CLI Tools |
-| :--- | :--- | :--- |
-| **Kickoff & Wave 1 Art** | `.agents/skills/opengames-kickoff/SKILL.md`, `docs/{QUICKREF,OPENVFX,SCULTA,MATRIX}.md`, `docs/genres/*.md` (55 playbooks) | `new-game.mjs --clean --vfx-queries`, `sculta.mjs`, `vfx.mjs bind`, `blender.mjs`, `art.mjs`, `gallery.mjs` |
-| **Wave 2–3 Sim & Feel** | `.agents/skills/opengames-{engine,feel}/SKILL.md`, `docs/FEEL.md` | `audit.mjs`, `sim.mjs --agency`, `snap.mjs`, `dev.mjs`, `build.mjs` |
-| **Alpha–Beta Scale & Harden** | `.agents/skills/opengames-scale/SKILL.md`, `docs/{SCALING,HARDENING}.md` | `promote.mjs`, `branch.mjs`, `asset-norm.mjs`, `sim.mjs --sweep 100` |
-| **Pre-Release Critic & Publish** | `.agents/skills/opengames-{critic,publish}/SKILL.md`, `docs/PUBLISH.md` | `review.mjs`, `check.mjs`, `tour.mjs`, `pack.mjs` |
+- **3D Framing, Lighting & Spatial Readability (`1280×720`):** Show true horizon/skybox depth (never a flat floor carpet) and sculpted multi-part landmarks (avoid plain single-cone props). In Three.js, **ALWAYS** bind `scene.environment = pmrem.fromEquirectangular(skyTex).texture` + hemisphere/key/rim lights so metallic Sculta hulls shine brightly and never crush to black. In 3D aerial/chase-cam games, **ALWAYS** render color-coded off-screen directional edge arrows + primary objective pointer clamped strictly inside HUD safe margins (never overlapping corner panels or radar) + tactical radar + gentle arena return boundary. Keep wave/warning/boundary banners in separate vertical slots so they never overlap.
+- **Combat & Feel:** Telegraphed attacks (`>= 0.55s` visual + audio wind-up), responsive KB + Mouse/Pointer controls, OpenVFX explosions/popups + hitstop + camera shake, layered WebAudio SFX + adaptive synth soundtrack.
+- **Complete UX & Pre-Release Polish:** Unobstructed title vista with floating crest (keep UI along top/bottom so the center 3D scene shines), live-preview world select, controls, high score, audio toggle, instant live language switcher (`EN`/`中文` refreshing 100% of title, HUD, arrows, radar & pause text), **`Escape` pause modal**, and `localStorage` save. For `pre-release`, finish with `node tools/pack.mjs games/<slug> --target single,itch --json`.
+- **Kickoff & Scope:** If the prompt specifies the game or `[AUTO]`, start immediately (0 questions). Scopes: `demo` (default slice) | `alpha` | `beta` | `pre-release` (multi-world campaign + bosses + save + i18n + packs).

@@ -1,43 +1,20 @@
-# OpenGames — One-Click, Any-Harness AI Game Engine for Quality 2D & 3D Browser Games
+# OpenGames v2 — Zero-Framework AI Browser Game Studio Toolbelt
 
-## Reusable game assets
+OpenGames (https://github.com/open-era/OpenGames) is an MIT open-source, zero-framework browser game toolbelt for AI coding agents. Instead of locking agents into a proprietary engine wrapper, agents build directly in standard Vanilla WebGL2, Canvas2D, or Three.js and pair four high-leverage standalone tools:
 
-OpenAssets (https://github.com/open-era/OpenAssets) maintains the CC0 1.0 art, model and audio catalog. Choose a genre and type in https://openassets.antgames.ai/index.json and open its manifest. See https://openassets.antgames.ai/llms.txt and https://github.com/open-era/OpenAssets/blob/main/LICENSE.txt.
+1. **Sculta 3D (`tools/sculta.mjs`)**: Pure-Rust / WASM headless 3D polyhedral & B-rep modeling (~5 ms per watertight Y-up `.glb`/`.glb.gz` + 4-view studio PNG previews). Run `node tools/sculta.mjs batch games/<slug> --no-gzip --json`.
+2. **OpenVFX (`tools/vfx.mjs`)**: Live 7,130+ effect catalog at https://openvfx.ai/ via Website API (`/api/search`) and MCP (`/mcp`, `.mcp.json`). Search and bundle offline JS effects for any renderer with `node tools/vfx.mjs fetch "<q1>" "<q2>" --out <bundle.js> --json`.
+3. **OpenAssets (`tools/assets.mjs`)**: CC0 1.0 art, models, textures, and audio catalog at https://openvfx.ai/assets/ (https://github.com/open-era/OpenAssets). Search via `node tools/assets.mjs search <words> --type <type> --json` and download via `fetch <id> --out <dir>`.
+4. **30-Second Universal Playtest Verifier (`tools/playtest.mjs`)**: Framework-agnostic headless Chromium verifier for ANY HTML5 game (`node tools/playtest.mjs games/<slug>/dist/index.html --json`). Checks 0 console/page errors, 0 external network requests, real 60 FPS under live input, WebAudio, live EN/ZH toggle leaks, Escape pause, localStorage persistence, and captures 5 screenshots at 1280x720.
 
-Search with `node tools/assets.mjs search fox --type model --json`. The CLI uses the hosted catalog unless a local checkout is present. For offline search, run `git clone https://github.com/open-era/OpenAssets.git ../OpenAssets` once from the OpenGames root. Inspect metadata, then use `node tools/assets.mjs fetch <pack/item> --out games/<slug>/assets` for verified downloads.
+## Portal & Packaging
+- **Local Preview**: `node tools/serve.mjs [path/to/game] --port 8080`
+- **Multi-Target Packager**: `node tools/pack.mjs <slug-or-path> --target single,itch,pages,pwa,portal --json`
+- **Ant Games Portal Checker**: `node tools/antgames.mjs [slug] --json` (https://antgames.ai/)
 
-OpenVFX (https://openvfx.ai/) is the built-in VFX pipeline across Stage2D, StageCanvas2D and Stage3D via its Website API (https://openvfx.ai/api/search) and MCP server (https://openvfx.ai/mcp, `.mcp.json`) with zero repo bloat. In Turn 1, read `docs/QUICKREF.md` + `docs/OPENVFX.md` and scaffold with `node tools/new-game.mjs <slug> ... --clean --vfx-queries "<q1>,<q2>,..."` (`new-game.mjs` always auto-binds & prewarms `.cache/openvfx/`). Play via `stage.vfx.play`/`cue`/`sequence`/`compose`, actor-bound auras via `stage.vfx.track`, floating numbers via `stage.vfx.popup`, and gallery pedestals via `stage.vfx.showcase`. `build.mjs` deduplicates the runtime and automatically prefers the host-scoped slim bundle. See https://github.com/open-era/OpenGames/blob/main/docs/OPENVFX.md.
-
-Ant Games (https://antgames.ai/) lists playable games. Use `node tools/antgames.mjs --json` for public availability and `node tools/antgames.mjs <slug> --json` for a local draft. The command sends no game data. See https://antgames.ai/submit.md.
-
-> OpenGames (https://github.com/open-era/OpenGames) is an MIT open-source 2D WebGL2, Canvas2D, and 3D Three.js TypeScript browser game engine, headless Blender/PBR asset pipeline, 20-stage automated verification gate, and universal Markdown rule/skill studio (`AGENTS.md` + `agentskills.io`) that lets any AI coding harness build verified, playable browser games from a single prompt in any language—or automatically with `[AUTO]`.
-
-- Live Showcase & Browser Game Portal: https://antgames.ai
-- GitHub Repository: https://github.com/open-era/OpenGames
-- License: MIT
-
-## Supported AI Coding Harnesses (Single-Source `AGENTS.md`, Zero MCP)
-
-- Works out of the box across any AI coding agent via single-source `AGENTS.md` (< 140 lines) and 6 `agentskills.io` skills in `.agents/skills/`.
-
-## Copy-Paste Prompt Modes
-
-- **Clear Target Milestones (`demo` default, plus `alpha` | `beta` | `pre-release` / `production`)**:
-  Prompts default to `demo` (playable vertical slice). Change `demo` to `alpha` (multi-world core), `beta` (full campaign + save + languages), or `pre-release` (release candidate) where necessary — or evolve an existing game step-by-step via `node tools/promote.mjs <slug> --to <alpha|beta|pre-release|production> --json`.
-- **`[AUTO]` Surprise-Me Mode (Too Lazy to Prompt)**:
-  `Clone https://github.com/open-era/OpenGames.git [AUTO] — roll a creative random game from the matrix and build it to polished quality, to demo, in en.`
-  *(Skips all questions, runs `node tools/new-game.mjs --auto [--seed <n>] [--preview]` to roll a cohesive 36-axis matrix, invents a title & hook, and ships a verified build. Change `demo` to `alpha`, `beta`, or `pre-release` where necessary.)*
-- **One-Shot Build (Natural Language — Any Language)**:
-  Describe any game naturally in any language — **no need to match matrix IDs word-for-word**. OpenGames maps meaning semantically to the 36-axis matrix (or `custom`) and scaffolds requested locales (`--i18n en,ja,...`).
-
-## Key Studio Guides
-
-- [README.md](https://github.com/open-era/OpenGames/blob/main/README.md): Quickstart, copy-paste prompts (incl. `[AUTO]`), sample games on antgames.ai, and local CLI commands.
-- [AGENTS.md](https://github.com/open-era/OpenGames/blob/main/AGENTS.md): Universal 5-mandate anti-rubbish studio rules, `[AUTO]` mode, semantic multilingual mapping, and multi-wave workflow.
-- [docs/MATRIX.md](https://github.com/open-era/OpenGames/blob/main/docs/MATRIX.md): 36-Axis Composable Game Matrix (100 art styles × 100 genres across 55 playbooks, 2D/Canvas2D/3D/custom renderers, `--auto`, `--from-prompt`, `--preview`), backed by 30 terrains, 25 surfaces, 28 PBR materials, and 30 WebGL2 backdrops.
-- [docs/QUICKREF.md](https://github.com/open-era/OpenGames/blob/main/docs/QUICKREF.md): 1-screen zero-exploration TypeScript API cheat sheet for `@engine`, `Stage2D`, `StageCanvas2D`, `Stage3D`, `stage.vfx.track`/`popup`, `mountHud`, and `onAudio`.
-- [docs/OPENVFX.md](https://github.com/open-era/OpenGames/blob/main/docs/OPENVFX.md): Built-in OpenVFX Website API & MCP integration, Turn-1 single-command binding, and golden rules.
-- [docs/SCULTA.md](https://github.com/open-era/OpenGames/blob/main/docs/SCULTA.md): Built-in Sculta (`wrong-nebula/sculta`) pure-Rust/WASM 3D `.glb.gz` modeling bridge (`tools/sculta.mjs`) and painted PBR texture / skybox loading for `Stage3D`.
-- [docs/OPENVFX-AB-BENCHMARK.md](https://github.com/open-era/OpenGames/blob/main/docs/OPENVFX-AB-BENCHMARK.md): Controlled A/B results showing -54% to -62% token reduction and 12/12 blind-critic approval.
-- [docs/API.md](https://github.com/open-era/OpenGames/blob/main/docs/API.md): `GameCartridge`, `@engine`, `@engine/2d`, `@engine/3d`, `mountHud`, and `VisualMetrics` contracts.
-- [docs/PUBLISH.md](https://github.com/open-era/OpenGames/blob/main/docs/PUBLISH.md): 20-stage Chromium gate (`review.mjs`), blind adversarial critic (`opengames-critic`), and HTML5/PWA export (`pack.mjs`).
+## Docs & Agent Instructions
+- [AGENTS.md](https://github.com/open-era/OpenGames/blob/main/AGENTS.md): Zero-framework studio rules (40 lines, self-contained) + 1 `agentskills.io` skill in `.agents/skills/` (`opengames-build`).
+- [docs/SCULTA.md](https://github.com/open-era/OpenGames/blob/main/docs/SCULTA.md): Sculta 3D modeling & Y-up GLB workflow for Vanilla WebGL2 and Three.js.
+- [docs/OPENVFX.md](https://github.com/open-era/OpenGames/blob/main/docs/OPENVFX.md): Standalone OpenVFX API/MCP search, offline bundling, and integration.
+- [docs/PLAYTEST.md](https://github.com/open-era/OpenGames/blob/main/docs/PLAYTEST.md): 30-second universal Chromium playtest verifier guide.
+- [docs/BENCHMARK.md](https://github.com/open-era/OpenGames/blob/main/docs/BENCHMARK.md): Controlled A/B benchmark data showing 3.4x faster builds, 2.5x lower token cost, and higher blind quality without a proprietary engine wrapper.

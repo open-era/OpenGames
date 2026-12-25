@@ -13,11 +13,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import {
-  ROOT, GAMES_DIR, resolveGame, readGameJson, codedError, toRelPath, walkFiles,
+  ROOT, GAMES_DIR, resolveGame, codedError, toRelPath, walkFiles,
   parseArgs, emitResult, failResult, isMainModule,
 } from './lib/cli.mjs';
 import { validatePortalMeta } from './lib/game-schema.mjs';
-import { buildGame } from './build.mjs';
 
 export const PACK_TARGETS = Object.freeze(['single', 'itch', 'pages', 'pwa', 'portal']);
 
@@ -139,24 +138,45 @@ self.addEventListener('fetch', (e) => { e.respondWith(caches.match(e.request).th
   return { manifest, iconSvg, swJs, pwaHtml };
 }
 
-export async function packGame(slug, opts = {}) {
+export async function packGame(slugOrPath, opts = {}) {
   const gamesDir = opts.gamesDir ? path.resolve(ROOT, String(opts.gamesDir)) : GAMES_DIR;
-  const canonical = resolveGame(slug, gamesDir);
-  const gameDir = path.join(gamesDir, canonical);
-  const meta = readGameJson(canonical, gamesDir);
-  if (!meta) throw codedError('MISSING_GAME_JSON', `Missing games/${canonical}/game.json`);
+  let canonical;
+  let gameDir;
+  let distPath;
 
-  const quality = String(meta.quality || 'polished').toLowerCase();
-  const allowPrototype = Boolean(opts.allowPrototype || opts['allow-prototype']);
-  if (quality === 'prototype' && !allowPrototype) {
-    throw codedError(
-      'PROTOTYPE_RELEASE_BLOCKED',
-      `Release packaging blocked for "${canonical}": game.json has "quality": "prototype". Upgrade to "polished" or "flagship", or pass --allow-prototype explicitly.`,
-      'Set "quality": "polished" (or "flagship") in game.json and pass `node tools/check.mjs`, or pass `--allow-prototype` for internal test builds.',
-    );
+  const directAbs = path.resolve(ROOT, slugOrPath);
+  if (fs.existsSync(directAbs)) {
+    if (fs.statSync(directAbs).isFile()) {
+      distPath = directAbs;
+      gameDir = path.dirname(directAbs);
+      canonical = path.basename(path.dirname(directAbs)) === 'dist'
+        ? path.basename(path.dirname(path.dirname(directAbs)))
+        : path.basename(gameDir);
+    } else {
+      gameDir = directAbs;
+      canonical = path.basename(directAbs);
+      distPath = fs.existsSync(path.join(gameDir, 'dist', 'index.html'))
+        ? path.join(gameDir, 'dist', 'index.html')
+        : path.join(gameDir, 'index.html');
+    }
+  } else {
+    canonical = resolveGame(slugOrPath, gamesDir);
+    gameDir = path.join(gamesDir, canonical);
+    distPath = fs.existsSync(path.join(gameDir, 'dist', 'index.html'))
+      ? path.join(gameDir, 'dist', 'index.html')
+      : path.join(gameDir, 'index.html');
   }
 
-  const reqTarget = String(opts.target || 'all').toLowerCase();
+  if (!fs.existsSync(distPath)) {
+    throw codedError('MISSING_DIST_HTML', `Missing built HTML bundle at ${distPath}`, 'Build dist/index.html (or index.html) first.');
+  }
+
+  const metaPath = path.join(gameDir, 'game.json');
+  const meta = fs.existsSync(metaPath)
+    ? JSON.parse(fs.readFileSync(metaPath, 'utf8'))
+    : { id: canonical, title: canonical, description: `${canonical} — HTML5 browser game.` };
+
+  const reqTarget = String(opts.target || 'single').toLowerCase();
   const targets = reqTarget === 'all' ? [...PACK_TARGETS] : reqTarget.split(',').map((s) => s.trim()).filter(Boolean);
   for (const t of targets) {
     if (!PACK_TARGETS.includes(t)) {
@@ -164,10 +184,6 @@ export async function packGame(slug, opts = {}) {
     }
   }
 
-  const distPath = path.join(gameDir, 'dist', 'index.html');
-  if (gamesDir === GAMES_DIR || !fs.existsSync(distPath)) {
-    await buildGame(canonical, { dev: false, split: false, gamesDir });
-  }
   const distHtml = fs.readFileSync(distPath, 'utf8');
   const thumbFile = path.join(gameDir, 'thumb.jpg');
   const thumbBuf = fs.existsSync(thumbFile) ? fs.readFileSync(thumbFile) : null;

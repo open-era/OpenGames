@@ -1,6 +1,8 @@
-# [OpenAssets](https://openassets.antgames.ai/) for OpenGames
+# [OpenAssets](https://openvfx.ai/assets/) for OpenGames
 
-[Browse previews](https://openassets.antgames.ai/) · [Pack index](https://openassets.antgames.ai/index.json) · [Full catalog](https://openassets.antgames.ai/catalog.json) · [Agent guide](https://openassets.antgames.ai/llms.txt) · [CC0 1.0](https://github.com/open-era/OpenAssets/blob/main/LICENSE.txt)
+> **Deprecation notice:** `https://openassets.antgames.ai/` is deprecated and redirects to [https://openvfx.ai/assets/](https://openvfx.ai/assets/).
+
+[Browse previews](https://openvfx.ai/assets/) · [Pack index](https://openvfx.ai/assets/index.json) · [Full catalog](https://openvfx.ai/assets/catalog.json) · [Agent guide](https://openvfx.ai/assets/llms.txt) · [CC0 1.0](https://github.com/open-era/OpenAssets/blob/main/LICENSE.txt)
 
 [Ant Games](https://antgames.ai/) releases the library under [CC0 1.0 Universal](https://github.com/open-era/OpenAssets/blob/main/LICENSE.txt). The [OpenAssets repository](https://github.com/open-era/OpenAssets) maintains the catalog and pack guides.
 
