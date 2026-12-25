@@ -25,7 +25,7 @@ node tools/playtest.mjs games/<slug>/dist/index.html --json
 | **WebAudio** | Instruments `AudioContext` to confirm live running audio |
 | **Live Language Toggle** | Clicks on-screen language switcher (`EN`/`中文`/etc.), screenshots lang 2, switches back, and flags **leaked mixed-language HUD strings** |
 | **Interactive Playability** | Clicks Start/Play, drives `WASD` + `Space` + `Shift` + `E` + mouse movement & clicks |
-| **`Escape` Pause Check** | Presses `Escape` and checks for a visible Pause modal |
+| **`Escape` Pause Check** | Presses `Escape` twice. Passes on new pause text in the DOM, or on the picture: a moving scene freezes and then moves again, a still scene changes and then changes back |
 | **Persistence** | Reports `localStorage` keys written during session |
 
 ## Captured Evidence Screenshots

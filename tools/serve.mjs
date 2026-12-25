@@ -49,7 +49,7 @@ function buildIndexHtml() {
   .empty{color:#94a3b8}
 </style></head><body><main>
   <h1>OpenGames Local Preview</h1>
-  <p class="sub">Framework-free browser game toolbelt · Sculta 3D · OpenVFX · OpenAssets · Playtest</p>
+  <p class="sub">Built games in games/</p>
   <div class="grid">${cards}</div>
 </main></body></html>`;
 }

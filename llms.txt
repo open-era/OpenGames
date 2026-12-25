@@ -1,20 +1,11 @@
-# OpenGames v2 — Zero-Framework AI Browser Game Studio Toolbelt
+# OpenGames
 
-OpenGames (https://github.com/open-era/OpenGames) is an MIT open-source, zero-framework browser game toolbelt for AI coding agents. Instead of locking agents into a proprietary engine wrapper, agents build directly in standard Vanilla WebGL2, Canvas2D, or Three.js and pair four high-leverage standalone tools:
+> MIT-licensed helpers for AI coding agents that build browser games in plain WebGL2, Canvas2D or Three.js. No engine. The output is one offline HTML file.
 
-1. **Sculta 3D (`tools/sculta.mjs`)**: Pure-Rust / WASM headless 3D polyhedral & B-rep modeling (~5 ms per watertight Y-up `.glb`/`.glb.gz` + 4-view studio PNG previews). Run `node tools/sculta.mjs batch games/<slug> --no-gzip --json`.
-2. **OpenVFX (`tools/vfx.mjs`)**: Live 7,130+ effect catalog at https://openvfx.ai/ via Website API (`/api/search`) and MCP (`/mcp`, `.mcp.json`). Search and bundle offline JS effects for any renderer with `node tools/vfx.mjs fetch "<q1>" "<q2>" --out <bundle.js> --json`.
-3. **OpenAssets (`tools/assets.mjs`)**: CC0 1.0 art, models, textures, and audio catalog at https://openvfx.ai/assets/ (https://github.com/open-era/OpenAssets). Search via `node tools/assets.mjs search <words> --type <type> --json` and download via `fetch <id> --out <dir>`.
-4. **30-Second Universal Playtest Verifier (`tools/playtest.mjs`)**: Framework-agnostic headless Chromium verifier for ANY HTML5 game (`node tools/playtest.mjs games/<slug>/dist/index.html --json`). Checks 0 console/page errors, 0 external network requests, real 60 FPS under live input, WebAudio, live EN/ZH toggle leaks, Escape pause, localStorage persistence, and captures 5 screenshots at 1280x720.
-
-## Portal & Packaging
-- **Local Preview**: `node tools/serve.mjs [path/to/game] --port 8080`
-- **Multi-Target Packager**: `node tools/pack.mjs <slug-or-path> --target single,itch,pages,pwa,portal --json`
-- **Ant Games Portal Checker**: `node tools/antgames.mjs [slug] --json` (https://antgames.ai/)
-
-## Docs & Agent Instructions
-- [AGENTS.md](https://github.com/open-era/OpenGames/blob/main/AGENTS.md): Zero-framework studio rules (40 lines, self-contained) + 1 `agentskills.io` skill in `.agents/skills/` (`opengames-build`).
-- [docs/SCULTA.md](https://github.com/open-era/OpenGames/blob/main/docs/SCULTA.md): Sculta 3D modeling & Y-up GLB workflow for Vanilla WebGL2 and Three.js.
-- [docs/OPENVFX.md](https://github.com/open-era/OpenGames/blob/main/docs/OPENVFX.md): Standalone OpenVFX API/MCP search, offline bundling, and integration.
-- [docs/PLAYTEST.md](https://github.com/open-era/OpenGames/blob/main/docs/PLAYTEST.md): 30-second universal Chromium playtest verifier guide.
-- [docs/BENCHMARK.md](https://github.com/open-era/OpenGames/blob/main/docs/BENCHMARK.md): Controlled A/B benchmark data showing 3.4x faster builds, 2.5x lower token cost, and higher blind quality without a proprietary engine wrapper.
+- [AGENTS.md](https://github.com/open-era/OpenGames/blob/main/AGENTS.md): build rules and commands
+- [Playtest checker](https://github.com/open-era/OpenGames/blob/main/docs/PLAYTEST.md): `node tools/playtest.mjs <dist/index.html> --json` runs the game in headless Chrome or Edge, reports errors, network requests, frame rate, audio, pause and saved data, and takes screenshots
+- [Sculta 3D models](https://github.com/open-era/OpenGames/blob/main/docs/SCULTA.md): `node tools/sculta.mjs batch games/<slug> --no-gzip --json`
+- [Benchmark](https://github.com/open-era/OpenGames/blob/main/docs/BENCHMARK.md): one game, one run per arm; final blind quality was a tie
+- Local preview: `node tools/serve.mjs [path] --port 8080`
+- Optional effects: https://openvfx.ai/llms.txt
+- Optional CC0 assets: https://openvfx.ai/assets/llms.txt

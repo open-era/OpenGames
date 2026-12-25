@@ -1,6 +1,13 @@
-# Why OpenGames v2 Went Zero-Framework (Controlled A/B Benchmark)
+# OpenGames v2 A/B Benchmark
 
-Before redesigning OpenGames into a zero-framework toolbelt (`v2.0.0`), we ran a controlled A/B benchmark on the same frontier model (**Gemini Neon High**) building an identical brand-new pre-release 3D browser game (**"Kestrel Spire"**: 3 escalating sky-worlds, multi-phase Sky-Leviathan bosses, telegraphed crimson lancer beams, wind-rings, brass-and-azure cockpit HUD, layered WebAudio, persistent save, `en` + `zh` localization), then iteratively refined OpenGames until it beat the zero-library baseline on **speed, token cost, bundle size, and gameplay readability**.
+One model (Gemini Neon High) built the same 3D browser game, "Kestrel Spire" (three sky worlds, bosses, telegraphed beams, cockpit HUD, WebAudio, saving, `en` and `zh`), with and without OpenGames. Arm A is a control with no library: vanilla WebGL2, Banana 3 images and the Sculta CLI. The B arms are successive versions of OpenGames.
+
+How to read the table:
+
+- Each arm was built once. Differences between single runs can be chance.
+- v2 was tuned over repeated runs on this same game, so the final numbers are not an independent test.
+- The control also used Sculta, so the table says nothing about what Sculta adds.
+- Final blind quality was 79 for v2 and 80 for the control: a tie.
 
 ## Full Experimental Progression
 
@@ -16,13 +23,9 @@ Before redesigning OpenGames into a zero-framework toolbelt (`v2.0.0`), we ran a
 
 *\*Weighted Token Cost Index = `1.0 × freshInput + 0.1 × cacheRead + 5.0 × output` across the main agent + all spawned subagents.*
 
-## Key Engineering Lessons Learned
+## Notes from the runs
 
-1. **Removing the proprietary `@engine` + 20-stage gate gave a 4.45× speedup and 71.7% cost reduction** (`60.33 min / 2.80M` → `13.57 min / 0.79M`) while raising blind quality from `71` to `79–85`.
-2. **Every extra prescriptive doc/checklist rule slows agents down:** Expanding `SKILL.md` in v2.1 jumped runtime from `24.1m` → `36.4m`. Consolidating everything into a **40-line self-contained `AGENTS.md`** cut total turns to `38–41` and runtime to **`11–15 min`**.
-3. **Fixing a subtle `tools/sculta.mjs` double-rotation bug saved 5–7 minutes per run:** `sculta eval` already exported glTF 2.0 Y-up, so calling `sculta convert --from-up z --to-up y` on top of it rotated models 90° onto their noses and forced extra debugging/playtest loops. Removing the redundant conversion cut both runtime and token cost cleanly below the zero-library baseline.
-4. **Why the 4 remaining tools strictly beat zero-library:**
-   - **Sculta 3D (`tools/sculta.mjs`)**: Watertight multi-part Y-up `.glb` meshes + `bbox` + 4-view PNGs in ~5 ms/mesh.
-   - **OpenVFX (`tools/vfx.mjs`)**: 1-command offline JS explosions, shields, sparks, and floating popups (`8/10` combat VFX vs `6–7/10` hand-rolled).
-   - **OpenAssets (`tools/assets.mjs`) + Nano Banana 3 / GPT Image 2.6**: Seamless PBR textures, normal maps, and multi-world skyboxes (with graceful CC0 fallback during API outages).
-   - **Universal Playtest Verifier (`tools/playtest.mjs`)**: 15-second headless Chromium check catching real FPS, offline compliance, live `EN↔ZH` leaks, `Escape` pause, and 5 visual frames with zero framework lock-in.
+1. The legacy v1 engine with its 20-stage gate took the longest and cost the most (`60.33 min`, `2.80M`), and scored lower than the control (`71` vs `75`).
+2. v2.1, which added rules to `SKILL.md`, ran longer than v2.0 (`36.43 min` vs `24.12 min`).
+3. A double rotation in `tools/sculta.mjs` (converting an already Y-up export) laid models on their noses and caused extra debugging. It was fixed before v5.
+4. The final version was faster and used fewer tokens than the control in its one run, with no quality gain. The effects, asset and packaging tools it used have since been removed from this repository.

@@ -1,9 +1,9 @@
 {
   "name": "opengames",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "license": "MIT",
   "type": "module",
-  "description": "Zero-framework AI browser game studio toolbelt — Sculta 3D modeling, OpenVFX effects, OpenAssets CC0 catalog, and a 30-second universal Playwright playtest verifier for vanilla WebGL2, Canvas2D, and Three.js games.",
+  "description": "Helpers for AI coding agents that build offline browser games in plain WebGL2, Canvas2D or Three.js: a Playwright playtest checker, Sculta 3D model compilation and a local preview server.",
   "homepage": "https://antgames.ai",
   "repository": {
     "type": "git",
@@ -13,14 +13,11 @@
     "url": "https://github.com/open-era/OpenGames/issues"
   },
   "keywords": [
-    "ai-game-studio",
     "browser-games",
     "html5-games",
     "webgl2",
     "threejs",
     "sculta",
-    "openvfx",
-    "openassets",
     "claude-code",
     "cursor",
     "codex",
@@ -35,17 +32,10 @@
   "scripts": {
     "serve": "node tools/serve.mjs",
     "sculta": "node tools/sculta.mjs",
-    "vfx": "node tools/vfx.mjs",
-    "assets": "node tools/assets.mjs",
     "playtest": "node tools/playtest.mjs",
-    "pack": "node tools/pack.mjs",
-    "antgames": "node tools/antgames.mjs",
-    "sync-rules": "node tools/sync-rules.mjs --verify",
     "test": "node tools/test-all.mjs"
   },
   "devDependencies": {
-    "@types/node": "^22.0.0",
-    "@types/three": "^0.174.0",
     "esbuild": "^0.25.0",
     "playwright-core": "^1.51.0",
     "three": "^0.174.0"

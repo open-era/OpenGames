@@ -140,7 +140,7 @@ export function resolveGame(slug, gamesDir = GAMES_DIR) {
     throw codedError(
       'GAME_NOT_FOUND',
       `Games directory does not exist yet: ${gamesDir}`,
-      `Create your first game with: node tools/new-game.mjs ${raw.toLowerCase()} --json`,
+      `Create games/${raw.toLowerCase()}/dist/index.html, or pass a path to an HTML file.`,
     );
   }
   const exactPath = path.join(gamesDir, raw);
@@ -156,7 +156,7 @@ export function resolveGame(slug, gamesDir = GAMES_DIR) {
     throw codedError(
       'GAME_NOT_FOUND',
       `Game "${raw}" was not found under games/. ${listText}`,
-      `Scaffold it with: node tools/new-game.mjs ${raw.toLowerCase()} --json`,
+      `Create games/${raw.toLowerCase()}/dist/index.html, or pass a path to an HTML file.`,
     );
   }
   return hit;

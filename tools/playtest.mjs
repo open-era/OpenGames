@@ -138,6 +138,75 @@ function startLocalServer(rootDir, entryFile) {
   });
 }
 
+const PAUSE_WORDS = /(pause|resume|restart|continue|menu|hangar|暂停|继续|重开)/i;
+const STILL = 0.0002; // share of changed pixels below which two frames count as the same picture
+
+/**
+ * Press Escape and decide whether the game really paused. Two kinds of evidence count:
+ * pause words that newly appear in the DOM, or, for a pause drawn on a canvas, the picture itself:
+ * a moving scene freezes and moves again after a second Escape; a still scene changes and changes back.
+ * Text that was already on screen (an "Esc to pause" hint, a Menu button) does not count.
+ */
+export async function detectEscapePause(page, opts = {}) {
+  const textLines = () => page.evaluate(() => (document.body.innerText || '')
+    .split('\n').map((s) => s.trim().replace(/\d+/g, '#')).filter(Boolean));
+  const burst = async () => {
+    const frames = [];
+    for (let i = 0; i < 4; i++) {
+      if (i) await page.waitForTimeout(200);
+      frames.push((await page.screenshot()).toString('base64'));
+    }
+    return frames;
+  };
+
+  const playing = await burst();
+  const textBefore = new Set(await textLines());
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(550);
+  const newText = (await textLines()).filter((line) => !textBefore.has(line));
+  if (opts.shotPath) await page.screenshot({ path: opts.shotPath });
+  const held = await burst();
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(550);
+  const resumed = await burst();
+
+  if (newText.some((line) => PAUSE_WORDS.test(line))) return { paused: true, by: 'text' };
+
+  const diff = await page.evaluate(async ({ groups }) => {
+    const ctx = new OffscreenCanvas(640, 360).getContext('2d', { willReadFrequently: true });
+    const pixels = async (b64) => {
+      const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+      ctx.drawImage(bitmap, 0, 0, 640, 360);
+      return ctx.getImageData(0, 0, 640, 360).data;
+    };
+    const changed = (a, b) => {
+      let n = 0;
+      for (let i = 0; i < a.length; i += 4) {
+        if (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]) > 24) n++;
+      }
+      return n / (a.length / 4);
+    };
+    const [playing, held, resumed] = await Promise.all(groups.map((g) => Promise.all(g.map(pixels))));
+    const motion = (f) => Math.max(...f.slice(1).map((x, i) => changed(f[i], x)));
+    return {
+      playing: motion(playing),
+      held: motion(held),
+      resumed: motion(resumed),
+      onEscape: changed(playing.at(-1), held.at(-1)),
+      afterResume: changed(playing.at(-1), resumed.at(-1)),
+    };
+  }, { groups: [playing, held, resumed] });
+
+  if (diff.playing > STILL) {
+    const frozenLimit = Math.max(STILL, diff.playing * 0.1);
+    const paused = diff.held <= frozenLimit && diff.resumed > frozenLimit;
+    return { paused, by: paused ? 'picture-froze' : null };
+  }
+  const paused = diff.onEscape > 0.02 && diff.afterResume < diff.onEscape * 0.25;
+  return { paused, by: paused ? 'picture-overlay' : null };
+}
+
 /**
  * Run a fast (~25-30s) live interactive playtest & visual screenshot capture on any HTML5 game.
  */
@@ -366,13 +435,11 @@ export async function runPlaytest(targetArg, opts = {}) {
       };
     });
 
-    // 5. Escape pause check
-    await page.keyboard.press('Escape');
-    await page.waitForTimeout(550);
-    const pauseDom = await page.evaluate(() => (document.body.innerText || '').trim());
-    const escapePaused = /(pause|resume|restart|continue|menu|hangar|暂停|继续|重开)/i.test(pauseDom);
+    // 5. Escape pause check (input released above; let the scene settle first)
+    await page.waitForTimeout(300);
     const pauseShot = path.join(target.outDir, '05-pause.png');
-    await page.screenshot({ path: pauseShot });
+    const pause = await detectEscapePause(page, { shotPath: pauseShot });
+    const escapePaused = pause.paused;
     shots.pause = toRelPath(pauseShot);
 
     const runtimeState = await page.evaluate(() => ({
@@ -387,7 +454,7 @@ export async function runPlaytest(targetArg, opts = {}) {
     if (!allowNetwork && externalRequests.length > 0) failures.push(`${externalRequests.length} external network request(s): ${externalRequests[0]}`);
     if (!canvasInfo || canvasInfo.width < 320 || canvasInfo.height < 200) failures.push('Missing or collapsed <canvas> element.');
     if (fps.meanFps < 25) failures.push(`Low framerate (${fps.meanFps} FPS).`);
-    if (!escapePaused) warnings.push('Escape key did not open a visible pause menu.');
+    if (!escapePaused) warnings.push('Escape did not pause: no new pause text, and the picture did not freeze and resume.');
     if (!langToggle.cleanReturnToPrimary) warnings.push(`Live language toggle leaked non-primary text in HUD: ${langToggle.leakedNonAsciiOnReturn.join(', ')}`);
     if (runtimeState.audio.length === 0) warnings.push('No WebAudio AudioContext detected during playtest.');
 
@@ -407,6 +474,7 @@ export async function runPlaytest(targetArg, opts = {}) {
       audioContexts: runtimeState.audio,
       localStorageKeys: runtimeState.storageKeys,
       escapePaused,
+      pauseDetectedBy: pause.by,
       langToggle,
       shots,
       warnings,
