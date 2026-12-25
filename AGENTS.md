@@ -45,3 +45,7 @@ Mounting and options: https://openvfx.ai/registry/llms.txt
 ## Assets (optional)
 
 CC0 art, models and audio: https://openvfx.ai/assets/. Put the files you use inside the built page.
+
+## Maintainers
+
+How OpenGames, OpenVFX, OpenAssets and the website fit together is in `MAP.md` of the private `OpenVFX-site` repository. Building a game never needs it.
