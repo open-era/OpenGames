@@ -8,4 +8,4 @@
 - [Benchmark](https://github.com/open-era/OpenGames/blob/main/docs/BENCHMARK.md): one game, one run per arm; final blind quality was a tie
 - Local preview: `node tools/serve.mjs [path] --port 8080`
 - Optional effects: https://openvfx.ai/llms.txt
-- Optional CC0 assets: https://openvfx.ai/assets/llms.txt
+- Optional CC0 assets: https://openvfx.ai/assets/llms.txt (Search by keyword; never download a pack or category list.)

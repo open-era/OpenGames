@@ -37,23 +37,23 @@ Axes: in `.sculta` the nose points along +Y and up is +Z. The output GLB is Y-up
 Write simple sparks, flashes and rings yourself; use OpenVFX for effects that are hard to make well. Query everything in one call via MCP `find_effects` or `https://openvfx.ai/api/search?q=explosion&q=portal&format=code&look=dark+teal&engine=canvas2d` (always pass `look` and `engine`: `canvas2d`, `webgl`, `three`, `phaser`, `pixi`). Fetch runtime + effects as one offline file and inline it:
 
 ```sh
-curl -fsSL "https://openvfx.ai/bundle.js?effects=id1,id2&engine=canvas2d" -o games/<slug>/vfx.js
+curl -fsSL --retry 3 --retry-all-errors "https://openvfx.ai/bundle.js?effects=id1,id2&engine=canvas2d" -o games/<slug>/vfx.js
 ```
 
 Check effects live and fix any that clash or hide the action. Quick guide: https://openvfx.ai/llms.txt
 
 ## Assets (optional)
 
-CC0 art, models and audio. Search in one call:
+CC0 art, models and audio. Search by keyword; never download a pack or category list. Search in one call (supports `same style as <pack>/<item>` and `<hero> run frames`):
 
 ```sh
-curl -sS "https://openvfx.ai/api/assets/search?format=text&limit=3&q=goblin+sprite&q=arrow+icon&q=battle+music"
+curl -sS --retry 3 --retry-all-errors "https://openvfx.ai/api/assets/search?format=text&limit=3&q=goblin+sprite&q=arrow+icon&q=battle+music"
 ```
 
 Download up to 30 `<pack>/<item>` IDs in one ZIP (`&format=json` for inline `data:` URIs; `&audio=compact` shrinks audio), or fetch single files with `curl`:
 
 ```sh
-curl -fsSL "https://openvfx.ai/api/assets/bundle?ids=pack/a,pack/b&format=zip&audio=compact" -o games/<slug>/assets.zip
+curl -fsSL --retry 3 --retry-all-errors "https://openvfx.ai/api/assets/bundle?ids=pack/a,pack/b&format=zip&audio=compact" -o games/<slug>/assets.zip
 ```
 
 Inspect pictures before use, keep one art style, and inline what you use.
