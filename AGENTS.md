@@ -20,7 +20,7 @@ Any genre, 2D or 3D, in plain WebGL2, Canvas2D or Three.js, inside `games/<slug>
 node tools/playtest.mjs games/<slug>/dist/index.html --json
 ```
 
-It needs `npm install` and a local Chrome or Edge. Look at its screenshots in `games/<slug>/.shots/playtest/` and fix real defects in one pass.
+Needs `npm install` and Chrome or Edge; run `node tools/playtest.mjs --help` for flags, checks and JSON fields (no need to read its source). Inspect `games/<slug>/.shots/playtest/` and fix real defects in one pass.
 
 ## 3D models (optional)
 
@@ -34,23 +34,29 @@ Axes: in `.sculta` the nose points along +Y and up is +Z. The output GLB is Y-up
 
 ## Effects (optional)
 
-Send every effect you need in one call to the OpenVFX MCP tool `find_effects`, or `https://openvfx.ai/api/search?q=hit+spark&q=coin+pickup&format=code&look=dark+painterly+teal`. Always give `look`: your own game's art style, mood and colors. Then look at each effect in the running game and fix any that clash or hide the action. The answer lists script files. For offline use, join them in the listed order into one local file and inline it:
+Write simple sparks, flashes and rings yourself; use OpenVFX for effects that are hard to make well. Query everything in one call via MCP `find_effects` or `https://openvfx.ai/api/search?q=hit+spark&q=coin+pickup&format=code&look=dark+teal&engine=canvas2d` (always pass `look` and `engine`: `canvas2d`, `webgl`, `three`, `phaser`, `pixi`). Fetch runtime + effects as one offline file and inline it:
 
 ```sh
-curl -sS URL1 URL2 > games/<slug>/vfx.js
+curl -fsSL "https://openvfx.ai/bundle.js?effects=id1,id2&engine=canvas2d" -o games/<slug>/vfx.js
 ```
 
-Mounting and options: https://openvfx.ai/registry/llms.txt
+Check effects live and fix any that clash or hide the action. Quick guide: https://openvfx.ai/llms.txt
 
 ## Assets (optional)
 
-CC0 art, models and audio. Ask for everything in one call; each result is one short line with its address:
+CC0 art, models and audio. Search in one call:
 
 ```sh
 curl -sS "https://openvfx.ai/api/assets/search?format=text&limit=3&q=goblin+sprite&q=arrow+icon&q=battle+music"
 ```
 
-Download with `curl`, look at each picture before using it, and keep one art style. Shrink large files, then put the ones you use inside the built page.
+Download up to 30 `<pack>/<item>` IDs in one ZIP (`&format=json` for inline `data:` URIs; `&audio=compact` shrinks audio), or fetch single files with `curl`:
+
+```sh
+curl -fsSL "https://openvfx.ai/api/assets/bundle?ids=pack/a,pack/b&format=zip&audio=compact" -o games/<slug>/assets.zip
+```
+
+Inspect pictures before use, keep one art style, and inline what you use.
 
 ## Maintainers
 

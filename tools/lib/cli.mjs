@@ -33,6 +33,7 @@ const BOOL_FLAGS = new Set([
   'build',
   'no-gate',
   'allow-prototype',
+  'allow-network',
   'preview',
   'list-matrix',
   'no-build',

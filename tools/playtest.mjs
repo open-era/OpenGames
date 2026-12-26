@@ -9,7 +9,7 @@
  *
  * Usage:
  *   node tools/playtest.mjs <path/to/dist/index.html | path/to/game-dir | slug>
- *     [--out <shots-dir>] [--duration <sec, default 6>] [--lang2 <zh|ja|es|...>] [--allow-network] [--json]
+ *     [--out <shots-dir>] [--duration <sec, default 6>] [--lang2 <zh|ja|es|...>] [--allow-network] [--json] [-h|--help]
  */
 
 import fs from 'node:fs';
@@ -487,12 +487,56 @@ export async function runPlaytest(targetArg, opts = {}) {
   }
 }
 
+const HELP_TEXT = [
+  'OpenGames playtest verifier (tools/playtest.mjs)',
+  'Runs any offline HTML5 game in headless Chrome/Edge at 1280x720 over 127.0.0.1.',
+  '',
+  'Usage:',
+  '  node tools/playtest.mjs <html-file | game-dir | slug> [options]',
+  '',
+  'Target:',
+  '  <html-file>   HTML file path (serves its folder).',
+  '  <game-dir>    Folder with dist/index.html or index.html.',
+  '  <slug>        Folder under games/<slug>/ (case-insensitive).',
+  '',
+  'Options:',
+  '  --out <dir>      Screenshot dir (default: <game-dir>/.shots/playtest)',
+  '  --duration <n>   Active input sec, 2-30 (default: 6)',
+  '  --lang2 <code>   Fallback ?lang=<code> if no on-screen lang toggle exists',
+  '  --allow-network  Allow external HTTP requests (default: block & fail)',
+  '  --json           Emit pure JSON to stdout (text summary otherwise)',
+  '  -h, --help       Show this help and exit 0',
+  '',
+  'Pass/Fail (exit 1 on failure):',
+  '  Fail: console error, pageerror, external request (unless --allow-network;',
+  '  127.0.0.1/data:/blob: ok), <canvas> < 320x200, or mean FPS < 25.',
+  '  Warn (exit 0): Escape did not pause (DOM text or canvas freeze/overlay',
+  '  on double Escape), leaked CJK HUD text on lang return, or no AudioContext.',
+  '',
+  'Screenshots (--out, default games/<slug>/.shots/playtest/):',
+  '  01-title.png, 02-title-lang2.png (if lang toggle/--lang2),',
+  '  03-play-start.png (Play/Start click or Enter/Space),',
+  '  04-play-active.png (WASD+Space+Shift+E+mouse), 05-pause.png (Escape).',
+  '',
+  'JSON (--json):',
+  '  { ok, target, bundleMB, bootMs, canvas:{width,height,rectW,rectH},',
+  '    fps:{frames,meanFps,meanMs,p95Ms,droppedPct}, consoleErrors, pageErrors,',
+  '    externalRequests, audioContexts:[{state,sampleRate}], localStorageKeys,',
+  '    escapePaused, pauseDetectedBy, langToggle:{found,switched,',
+  '    cleanReturnToPrimary,leakedNonAsciiOnReturn}, shots, warnings, failures }',
+  '  Error: { ok:false, error:{ code, message, suggestedFix, ...above } }',
+  '',
+  'Env: CHROME_BIN or PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH overrides browser.',
+  'Exports: findBrowserExecutable, runPlaytest, detectEscapePause, resolvePlaytestTarget.',
+  '',
+].join('\n');
+
 async function main() {
   const args = parseArgs();
   const isJson = Boolean(args.json);
   const target = args._[0];
   if (!target || args.help) {
-    process.stdout.write(`Usage: node tools/playtest.mjs <html-file | game-dir | slug> [--out <dir>] [--duration 6] [--lang2 zh] [--allow-network] [--json]\n`);
+    process.stdout.write(HELP_TEXT);
     return;
   }
   try {

@@ -1,11 +1,16 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
+import { parseArgs } from './lib/cli.mjs';
 import { detectEscapePause, findBrowserExecutable, resolvePlaytestTarget, runPlaytest } from './playtest.mjs';
+
+const PLAYTEST_CLI = fileURLToPath(new URL('./playtest.mjs', import.meta.url));
 
 test('resolvePlaytestTarget resolves direct HTML file and game directory cleanly', async (t) => {
   const dir = await mkdtemp(path.join(tmpdir(), 'og-playtest-target-'));
@@ -27,6 +32,60 @@ test('resolvePlaytestTarget resolves direct HTML file and game directory cleanly
 test('findBrowserExecutable returns string or undefined without throwing', () => {
   const exe = findBrowserExecutable();
   assert.ok(exe === undefined || typeof exe === 'string');
+});
+
+test('playtest CLI --help and -h exit 0 with complete self-contained help', () => {
+  const longHelp = spawnSync(process.execPath, [PLAYTEST_CLI, '--help'], { encoding: 'utf8' });
+  const shortHelp = spawnSync(process.execPath, [PLAYTEST_CLI, '-h'], { encoding: 'utf8' });
+  assert.equal(longHelp.status, 0, longHelp.stderr);
+  assert.equal(shortHelp.status, 0, shortHelp.stderr);
+  assert.equal(longHelp.stderr, '');
+  assert.equal(shortHelp.stderr, '');
+  assert.equal(longHelp.stdout, shortHelp.stdout);
+  assert.ok(longHelp.stdout.length >= 1500 && longHelp.stdout.length <= 2100, `Unexpected help length: ${longHelp.stdout.length}`);
+
+  for (const token of [
+    '--out',
+    '--duration',
+    '--lang2',
+    '--allow-network',
+    '--json',
+    '-h, --help',
+    'games/<slug>/.shots/playtest',
+    '01-title.png',
+    '02-title-lang2.png',
+    '03-play-start.png',
+    '04-play-active.png',
+    '05-pause.png',
+    'bundleMB',
+    'escapePaused',
+    'pauseDetectedBy',
+    'CHROME_BIN',
+    'PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH',
+    'findBrowserExecutable',
+    'runPlaytest',
+    'detectEscapePause',
+    'resolvePlaytestTarget',
+  ]) {
+    assert.ok(longHelp.stdout.includes(token), `Help text missing "${token}"`);
+  }
+});
+
+test('parseArgs treats --allow-network as a boolean flag before the target path', () => {
+  const before = parseArgs(['--allow-network', 'games/demo/dist/index.html', '--json']);
+  assert.equal(before['allow-network'], true);
+  assert.equal(before.json, true);
+  assert.deepEqual(before._, ['games/demo/dist/index.html']);
+
+  const explicitFalse = parseArgs(['--allow-network=false', 'games/demo/dist/index.html']);
+  assert.equal(explicitFalse['allow-network'], false);
+  assert.deepEqual(explicitFalse._, ['games/demo/dist/index.html']);
+
+  const mixed = parseArgs(['--duration', '10', '--allow-network', '--out', 'shots', 'my-game']);
+  assert.equal(mixed['allow-network'], true);
+  assert.equal(mixed.duration, '10');
+  assert.equal(mixed.out, 'shots');
+  assert.deepEqual(mixed._, ['my-game']);
 });
 
 // A canvas game loop with optional Escape handling; `moving` animates the scene, `overlay` draws the pause.
