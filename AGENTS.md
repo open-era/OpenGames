@@ -34,7 +34,7 @@ Axes: in `.sculta` the nose points along +Y and up is +Z. The output GLB is Y-up
 
 ## Effects (optional)
 
-Write simple sparks, flashes and rings yourself; use OpenVFX for effects that are hard to make well. Query everything in one call via MCP `find_effects` or `https://openvfx.ai/api/search?q=hit+spark&q=coin+pickup&format=code&look=dark+teal&engine=canvas2d` (always pass `look` and `engine`: `canvas2d`, `webgl`, `three`, `phaser`, `pixi`). Fetch runtime + effects as one offline file and inline it:
+Write simple sparks, flashes and rings yourself; use OpenVFX for effects that are hard to make well. Query everything in one call via MCP `find_effects` or `https://openvfx.ai/api/search?q=explosion&q=portal&format=code&look=dark+teal&engine=canvas2d` (always pass `look` and `engine`: `canvas2d`, `webgl`, `three`, `phaser`, `pixi`). Fetch runtime + effects as one offline file and inline it:
 
 ```sh
 curl -fsSL "https://openvfx.ai/bundle.js?effects=id1,id2&engine=canvas2d" -o games/<slug>/vfx.js
