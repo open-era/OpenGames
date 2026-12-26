@@ -44,7 +44,13 @@ Mounting and options: https://openvfx.ai/registry/llms.txt
 
 ## Assets (optional)
 
-CC0 art, models and audio: https://openvfx.ai/assets/. Put the files you use inside the built page.
+CC0 art, models and audio. Ask for everything in one call; each result is one short line with its address:
+
+```sh
+curl -sS "https://openvfx.ai/api/assets/search?format=text&limit=3&q=goblin+sprite&q=arrow+icon&q=battle+music"
+```
+
+Download with `curl`, look at each picture before using it, and keep one art style. Shrink large files, then put the ones you use inside the built page.
 
 ## Maintainers
 
