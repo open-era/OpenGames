@@ -29,6 +29,77 @@ test('resolvePlaytestTarget resolves direct HTML file and game directory cleanly
   assert.equal(byDir.htmlPath, html);
 });
 
+test('resolvePlaytestTarget resolves relative paths from process.cwd() first, then falls back to repo root', async (t) => {
+  const callerDir = await mkdtemp(path.join(tmpdir(), 'og-playtest-cwd-'));
+  const fakeRoot = await mkdtemp(path.join(tmpdir(), 'og-playtest-root-'));
+  const origCwd = process.cwd();
+  t.after(() => {
+    process.chdir(origCwd);
+    return Promise.all([
+      rm(callerDir, { recursive: true, force: true }),
+      rm(fakeRoot, { recursive: true, force: true }),
+    ]);
+  });
+
+  // Set up games in both callerDir (the user's working folder) and fakeRoot (OpenGames repo fallback).
+  const cwdDirect = path.join(callerDir, 'index.html');
+  const cwdNested = path.join(callerDir, 'games', 'emberwick', 'dist', 'index.html');
+  fs.mkdirSync(path.dirname(cwdNested), { recursive: true });
+  fs.writeFileSync(cwdDirect, '<!doctype html><canvas></canvas>', 'utf8');
+  fs.writeFileSync(cwdNested, '<!doctype html><canvas></canvas>', 'utf8');
+
+  const rootDirect = path.join(fakeRoot, 'index.html');
+  const rootOnly = path.join(fakeRoot, 'games', 'fallback-only', 'dist', 'index.html');
+  fs.mkdirSync(path.dirname(rootOnly), { recursive: true });
+  fs.writeFileSync(rootDirect, '<!doctype html><canvas></canvas>', 'utf8');
+  fs.writeFileSync(rootOnly, '<!doctype html><canvas></canvas>', 'utf8');
+
+  process.chdir(callerDir);
+  const realCallerDir = fs.realpathSync(callerDir);
+
+  // 1) Relative file in process.cwd() wins even when fakeRoot also has an index.html, and --out resolves from process.cwd().
+  const resDirect = resolvePlaytestTarget('index.html', { fallbackRoot: fakeRoot, out: 'dev/playtest' });
+  assert.equal(fs.realpathSync(resDirect.htmlPath), fs.realpathSync(cwdDirect));
+  assert.equal(resDirect.outDir, path.resolve(realCallerDir, 'dev/playtest'));
+
+  // 2) Relative nested path in process.cwd() (e.g. games/emberwick/dist/index.html) resolves from process.cwd().
+  const resNested = resolvePlaytestTarget('games/emberwick/dist/index.html', { fallbackRoot: fakeRoot });
+  assert.equal(fs.realpathSync(resNested.htmlPath), fs.realpathSync(cwdNested));
+  assert.equal(fs.realpathSync(path.dirname(path.dirname(resNested.outDir))), fs.realpathSync(path.join(callerDir, 'games', 'emberwick')));
+
+  // 3) Relative directory "." resolves from process.cwd().
+  const resDot = resolvePlaytestTarget('.', { fallbackRoot: fakeRoot, out: 'shots-out' });
+  assert.equal(fs.realpathSync(resDot.htmlPath), fs.realpathSync(cwdDirect));
+  assert.equal(resDot.outDir, path.resolve(realCallerDir, 'shots-out'));
+
+  // 4) Input path missing from process.cwd() falls back to fallbackRoot (OpenGames repo root), while --out still resolves from process.cwd().
+  const resFallback = resolvePlaytestTarget('games/fallback-only/dist/index.html', { fallbackRoot: fakeRoot, out: 'out-shots' });
+  assert.equal(fs.realpathSync(resFallback.htmlPath), fs.realpathSync(rootOnly));
+  assert.equal(resFallback.outDir, path.resolve(realCallerDir, 'out-shots'));
+
+  // 5) Bare slug still resolves via gamesDir when not present in cwd or fallbackRoot.
+  const resSlug = resolvePlaytestTarget('fallback-only', { fallbackRoot: fakeRoot, gamesDir: path.join(fakeRoot, 'games') });
+  assert.equal(fs.realpathSync(resSlug.htmlPath), fs.realpathSync(rootOnly));
+});
+
+test('playtest CLI resolves relative target and --out when invoked from an outside working directory', { skip: !findBrowserExecutable() }, async (t) => {
+  const callerDir = await mkdtemp(path.join(tmpdir(), 'og-playtest-cli-cwd-'));
+  t.after(() => rm(callerDir, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(callerDir, 'index.html'), canvasGame({ moving: true, pauses: true }), 'utf8');
+
+  const proc = spawnSync(
+    process.execPath,
+    [PLAYTEST_CLI, 'index.html', '--out', 'dev/shots', '--duration', '2', '--json'],
+    { cwd: callerDir, encoding: 'utf8', timeout: 60000 },
+  );
+  assert.equal(proc.status, 0, `stderr=${proc.stderr}\nstdout=${proc.stdout}`);
+  const parsed = JSON.parse(proc.stdout);
+  assert.equal(parsed.ok, true);
+  assert.equal(parsed.target, 'index.html');
+  assert.equal(parsed.shots.title, 'dev/shots/01-title.png');
+  assert.equal(fs.existsSync(path.join(callerDir, 'dev', 'shots', '01-title.png')), true);
+});
+
 test('findBrowserExecutable returns string or undefined without throwing', () => {
   const exe = findBrowserExecutable();
   assert.ok(exe === undefined || typeof exe === 'string');

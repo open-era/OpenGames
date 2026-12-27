@@ -42,6 +42,7 @@ const MIME_TYPES = {
 
 /** Locate a local Chromium / Chrome / Edge binary across Windows, macOS, and Linux. */
 export function findBrowserExecutable(explicit = '') {
+  const cwd = process.cwd();
   const candidates = [
     explicit,
     process.env.CHROME_BIN,
@@ -57,23 +58,39 @@ export function findBrowserExecutable(explicit = '') {
     '/usr/bin/chromium-browser',
   ].filter(Boolean);
   for (const c of candidates) {
-    if (fs.existsSync(c)) return c;
+    if (path.isAbsolute(c)) {
+      if (fs.existsSync(c)) return c;
+      continue;
+    }
+    const fromCwd = path.resolve(cwd, c);
+    if (fs.existsSync(fromCwd)) return fromCwd;
+    const fromRoot = path.resolve(ROOT, c);
+    if (fromRoot !== fromCwd && fs.existsSync(fromRoot)) return fromRoot;
   }
   return undefined;
 }
 
-/** Resolve target HTML file, static root directory, and default screenshot output folder. */
+/** Resolve target HTML file, static root directory, and default screenshot output folder.
+ * Relative paths resolve against `opts.cwd ?? process.cwd()` first; input paths fall back
+ * to `opts.fallbackRoot ?? ROOT` (OpenGames repo root) and then `games/<slug>`.
+ * Output paths (`--out`) always resolve against `opts.cwd ?? process.cwd()`.
+ */
 export function resolvePlaytestTarget(targetArg, opts = {}) {
   if (!targetArg) {
     throw Object.assign(new Error('Missing target path or game slug.'), { code: 'MISSING_TARGET' });
   }
-  const cwd = opts.cwd ?? ROOT;
-  const directAbs = path.resolve(cwd, targetArg);
+  const cwd = opts.cwd ?? process.cwd();
+  const fallbackRoot = opts.fallbackRoot ?? ROOT;
+  const cwdAbs = path.resolve(cwd, targetArg);
+  const rootAbs = path.isAbsolute(targetArg) ? cwdAbs : path.resolve(fallbackRoot, targetArg);
+  const directAbs = fs.existsSync(cwdAbs)
+    ? cwdAbs
+    : (rootAbs !== cwdAbs && fs.existsSync(rootAbs) ? rootAbs : null);
   let htmlPath;
   let rootDir;
   let defaultOut;
 
-  if (fs.existsSync(directAbs)) {
+  if (directAbs) {
     if (fs.statSync(directAbs).isFile()) {
       htmlPath = directAbs;
       rootDir = path.dirname(directAbs);
@@ -211,6 +228,10 @@ export async function detectEscapePause(page, opts = {}) {
  * Run a fast (~25-30s) live interactive playtest & visual screenshot capture on any HTML5 game.
  */
 export async function runPlaytest(targetArg, opts = {}) {
+  const displayBase = opts.cwd ?? process.cwd();
+  const relPath = (absPath) => (displayBase === ROOT
+    ? toRelPath(absPath)
+    : path.relative(displayBase, absPath).replace(/\\/g, '/'));
   const target = resolvePlaytestTarget(targetArg, opts);
   fs.mkdirSync(target.outDir, { recursive: true });
 
@@ -293,7 +314,7 @@ export async function runPlaytest(targetArg, opts = {}) {
     // 1. Title screen
     const titleShot = path.join(target.outDir, '01-title.png');
     await page.screenshot({ path: titleShot });
-    shots.title = toRelPath(titleShot);
+    shots.title = relPath(titleShot);
     const titleTextEn = await page.evaluate(() => (document.body.innerText || '').trim());
 
     // 2. Live language toggle check (if a language switcher exists or --lang2 is passed)
@@ -318,7 +339,7 @@ export async function runPlaytest(targetArg, opts = {}) {
       langToggle.switched = lang2Text !== titleTextEn;
       const langShot = path.join(target.outDir, '02-title-lang2.png');
       await page.screenshot({ path: langShot });
-      shots.titleLang2 = toRelPath(langShot);
+      shots.titleLang2 = relPath(langShot);
 
       // Toggle back to primary language to test live refresh
       await page.evaluate(() => {
@@ -367,7 +388,7 @@ export async function runPlaytest(targetArg, opts = {}) {
     await page.waitForTimeout(1600);
     const startShot = path.join(target.outDir, '03-play-start.png');
     await page.screenshot({ path: startShot });
-    shots.playStart = toRelPath(startShot);
+    shots.playStart = relPath(startShot);
 
     // Check if returning to English left leaked CJK HUD strings
     const hudText = await page.evaluate(() => (document.body.innerText || '').trim());
@@ -413,7 +434,7 @@ export async function runPlaytest(targetArg, opts = {}) {
 
     const activeShot = path.join(target.outDir, '04-play-active.png');
     await page.screenshot({ path: activeShot });
-    shots.playActive = toRelPath(activeShot);
+    shots.playActive = relPath(activeShot);
 
     await page.mouse.up({ button: 'left' });
     await page.keyboard.up('Space');
@@ -440,7 +461,7 @@ export async function runPlaytest(targetArg, opts = {}) {
     const pauseShot = path.join(target.outDir, '05-pause.png');
     const pause = await detectEscapePause(page, { shotPath: pauseShot });
     const escapePaused = pause.paused;
-    shots.pause = toRelPath(pauseShot);
+    shots.pause = relPath(pauseShot);
 
     const runtimeState = await page.evaluate(() => ({
       audio: (window.__OG_AUDIO || []).map((a) => ({ state: a.state, sampleRate: a.sampleRate })),
@@ -463,7 +484,7 @@ export async function runPlaytest(targetArg, opts = {}) {
 
     return {
       ok: failures.length === 0,
-      target: toRelPath(target.htmlPath),
+      target: relPath(target.htmlPath),
       bundleMB: +(bundleBytes / (1024 * 1024)).toFixed(2),
       bootMs,
       canvas: canvasInfo,
