@@ -8,7 +8,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import { parseArgs } from './lib/cli.mjs';
-import { detectEscapePause, findBrowserExecutable, resolvePlaytestTarget, runPlaytest } from './playtest.mjs';
+import { buildHookHint, detectEscapePause, findBrowserExecutable, resolvePlaytestTarget, runPlaytest } from './playtest.mjs';
 
 const PLAYTEST_CLI = fileURLToPath(new URL('./playtest.mjs', import.meta.url));
 
@@ -388,4 +388,95 @@ test('runPlaytest --states and --bot report cleanly without crashing on unhooked
   assert.deepEqual(res.states.missing, ['title', 'boss']);
   assert.equal(res.bot.skipped, true);
   assert.ok(res.warnings.length >= 1);
+  assert.match(res.hookHint, /^window\.__game = \{.*step\(dt\).*state\(\).*go: \{ title\(\) \{\}, boss\(\) \{\} \} \};$/);
+});
+
+test('buildHookHint generates exact copyable snippets for every missing-hook case', () => {
+  assert.equal(buildHookHint({ hookInfo: { hasGame: true, hasGo: true, hasStep: true, hasState: true }, statesList: ['title'], missingStates: [], wantBot: true, missingStep: false, missingState: false }), null);
+
+  const noGame = buildHookHint({ hookInfo: { hasGame: false }, statesList: ['title', 'play', 'boss'], missingStates: ['title', 'play', 'boss'], wantBot: false });
+  assert.equal(noGame, 'window.__game = { step(dt) { ... }, state() { return { wave, hp, money, over }; }, go: { title() {}, play() {}, boss() {} } };');
+
+  const noGo = buildHookHint({ hookInfo: { hasGame: true, hasGo: false, hasStep: true, hasState: true }, statesList: ['title', 'boss'], missingStates: ['title', 'boss'] });
+  assert.equal(noGo, 'go: { title() {}, boss() {} }');
+
+  const noBotHooks = buildHookHint({ hookInfo: { hasGame: true, hasGo: true, hasStep: false, hasState: false }, wantBot: true, missingStep: true, missingState: true });
+  assert.equal(noBotHooks, 'step(dt) { ... }, state() { return { wave, hp, money, over }; }');
+});
+
+test('playtest CLI prints exact copyable go: { ... } hint when window.__game exists without go', { skip: !executablePath }, async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'og-playtest-nogo-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const noGoGame = canvasGame({ moving: true, pauses: true })
+    + '<script>window.__game = { step(dt) {}, state() { return { wave: 1, hp: 10, money: 0, over: false }; } };</script>';
+  fs.writeFileSync(path.join(dir, 'index.html'), noGoGame, 'utf8');
+
+  const textProc = spawnSync(
+    process.execPath,
+    [PLAYTEST_CLI, 'index.html', '--states', 'title,play,boss', '--duration', '2'],
+    { cwd: dir, encoding: 'utf8', timeout: 45000 },
+  );
+  assert.equal(textProc.status, 0, `stderr=${textProc.stderr}\nstdout=${textProc.stdout}`);
+  const lines = textProc.stdout.trim().split(/\r?\n/);
+  assert.ok(lines.length < 25, `expected <25 stdout lines, got ${lines.length}:\n${textProc.stdout}`);
+  assert.ok(
+    textProc.stdout.includes('go: { title() {}, play() {}, boss() {} }'),
+    `expected exact go: { ... } snippet in stdout:\n${textProc.stdout}`,
+  );
+  assert.ok(!textProc.stdout.includes('window.__game = {'), 'should suggest adding go: { ... } instead of redefining window.__game');
+
+  const jsonProc = spawnSync(
+    process.execPath,
+    [PLAYTEST_CLI, 'index.html', '--states', 'title,play,boss', '--duration', '2', '--json'],
+    { cwd: dir, encoding: 'utf8', timeout: 45000 },
+  );
+  assert.equal(jsonProc.status, 0, `stderr=${jsonProc.stderr}\nstdout=${jsonProc.stdout}`);
+  const parsed = JSON.parse(jsonProc.stdout);
+  assert.equal(parsed.hookHint, 'go: { title() {}, play() {}, boss() {} }');
+});
+
+test('playtest CLI prints exact copyable window.__game = { ... } hint when window.__game is missing for --states or --bot', { skip: !executablePath }, async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'og-playtest-nogame-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(dir, 'index.html'), canvasGame({ moving: true, pauses: true }), 'utf8');
+  fs.writeFileSync(path.join(dir, 'bot.js'), 'export default function play() {}', 'utf8');
+
+  // 1) --states on game with NO window.__game
+  const statesProc = spawnSync(
+    process.execPath,
+    [PLAYTEST_CLI, 'index.html', '--states', 'title,boss', '--duration', '2'],
+    { cwd: dir, encoding: 'utf8', timeout: 45000 },
+  );
+  assert.equal(statesProc.status, 0, `stderr=${statesProc.stderr}\nstdout=${statesProc.stdout}`);
+  assert.ok(statesProc.stdout.trim().split(/\r?\n/).length < 25, `too many lines:\n${statesProc.stdout}`);
+  assert.ok(
+    statesProc.stdout.includes('window.__game = { step(dt) { ... }, state() { return { wave, hp, money, over }; }, go: { title() {}, boss() {} } };'),
+    `expected exact window.__game = { ... } snippet for --states:\n${statesProc.stdout}`,
+  );
+
+  // 2) --bot on game with NO window.__game
+  const botProc = spawnSync(
+    process.execPath,
+    [PLAYTEST_CLI, 'index.html', '--bot', 'bot.js', '--duration', '2'],
+    { cwd: dir, encoding: 'utf8', timeout: 45000 },
+  );
+  assert.equal(botProc.status, 0, `stderr=${botProc.stderr}\nstdout=${botProc.stdout}`);
+  assert.ok(botProc.stdout.trim().split(/\r?\n/).length < 25, `too many lines:\n${botProc.stdout}`);
+  assert.ok(
+    botProc.stdout.includes('window.__game = { step(dt) { ... }, state() { return { wave, hp, money, over }; }, go: { title() {}, play() {}, boss() {}, win() {}, lose() {} } };'),
+    `expected exact window.__game = { ... } snippet for --bot:\n${botProc.stdout}`,
+  );
+
+  // 3) --bot --json includes hookHint field
+  const botJsonProc = spawnSync(
+    process.execPath,
+    [PLAYTEST_CLI, 'index.html', '--bot', 'bot.js', '--duration', '2', '--json'],
+    { cwd: dir, encoding: 'utf8', timeout: 45000 },
+  );
+  assert.equal(botJsonProc.status, 0, `stderr=${botJsonProc.stderr}\nstdout=${botJsonProc.stdout}`);
+  const parsed = JSON.parse(botJsonProc.stdout);
+  assert.equal(
+    parsed.hookHint,
+    'window.__game = { step(dt) { ... }, state() { return { wave, hp, money, over }; }, go: { title() {}, play() {}, boss() {}, win() {}, lose() {} } };',
+  );
 });

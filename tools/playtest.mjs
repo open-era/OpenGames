@@ -219,15 +219,22 @@ function attachOfflineRoute(page, allowNetwork, externalList) {
   });
 }
 
-async function waitForGameBoot(page, waitHookMs = 2500) {
+async function waitForGameBoot(page, waitHookMs = 2500, opts = {}) {
+  const framesTarget = opts.frames ?? 6;
+  if (opts.hookFirst && waitHookMs > 0) {
+    const gotHook = await page.waitForFunction(() => Boolean(window.__game), null, { timeout: waitHookMs }).catch(() => null);
+    if (gotHook) return;
+  }
   await page.waitForSelector('canvas', { timeout: 12000 });
-  await page.evaluate(() => new Promise((r) => {
-    let frames = 0;
-    const timer = setTimeout(r, 3000);
-    const step = () => { if (++frames >= 6) { clearTimeout(timer); r(); } else requestAnimationFrame(step); };
-    requestAnimationFrame(step);
-  }));
-  if (waitHookMs > 0) {
+  if (framesTarget > 0) {
+    await page.evaluate((nTarget) => new Promise((r) => {
+      let frames = 0;
+      const timer = setTimeout(r, 3000);
+      const step = () => { if (++frames >= nTarget) { clearTimeout(timer); r(); } else requestAnimationFrame(step); };
+      requestAnimationFrame(step);
+    }), framesTarget);
+  }
+  if (!opts.hookFirst && waitHookMs > 0) {
     await page.waitForFunction(() => Boolean(window.__game), null, { timeout: waitHookMs }).catch(() => null);
   }
 }
@@ -308,7 +315,7 @@ const SILENT_AUDIO_INIT = () => {
 
 const HEADLESS_SIM_INIT = () => {
   window.__OG_SIM_PAUSED_RAF = false;
-  window.__OG_SIM_NO_RENDER = false;
+  window.__OG_SIM_NO_RENDER = true;
   const origRaf = window.requestAnimationFrame.bind(window);
   window.requestAnimationFrame = (cb) => {
     if (window.__OG_SIM_PAUSED_RAF) return 0;
@@ -363,6 +370,7 @@ async function captureStatesSheet(browser, baseUrl, statesList, outDir, relPath,
   const t0 = Date.now();
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
   const page = await context.newPage();
+  const cdp = await context.newCDPSession(page).catch(() => null);
   const errors = [];
   page.on('pageerror', (err) => errors.push(String(err)));
 
@@ -370,7 +378,7 @@ async function captureStatesSheet(browser, baseUrl, statesList, outDir, relPath,
     await page.addInitScript(SILENT_AUDIO_INIT);
     await attachOfflineRoute(page, allowNetwork);
     await page.goto(baseUrl, { waitUntil: 'domcontentloaded', timeout: 25000 });
-    await waitForGameBoot(page, waitHookMs);
+    await waitForGameBoot(page, waitHookMs, { frames: 2 });
 
     const items = [];
     const tiles = [];
@@ -413,14 +421,32 @@ async function captureStatesSheet(browser, baseUrl, statesList, outDir, relPath,
       }, name);
 
       if (stepRes.ok) {
-        const pngBuf = await page.screenshot({ type: 'png' });
+        let b64;
+        let mime = 'image/jpeg';
+        if (cdp) {
+          try {
+            const shot = await cdp.send('Page.captureScreenshot', {
+              format: 'jpeg',
+              quality: 92,
+              clip: { x: 0, y: 0, width: 1280, height: 720, scale: 0.5 },
+            });
+            b64 = shot.data;
+          } catch {
+            b64 = null;
+          }
+        }
+        if (!b64) {
+          const jpgBuf = await page.screenshot({ type: 'jpeg', quality: 92 });
+          b64 = jpgBuf.toString('base64');
+        }
         items.push({ name, ok: true, ...(stepRes.state ? { state: stepRes.state } : {}) });
         tiles.push({
           index: i + 1,
           name,
           ok: true,
           meta: formatStateMeta(stepRes.state),
-          b64: pngBuf.toString('base64'),
+          mime,
+          b64,
         });
       } else {
         items.push({ name, ok: false, missing: Boolean(stepRes.missing), error: stepRes.error });
@@ -430,6 +456,7 @@ async function captureStatesSheet(browser, baseUrl, statesList, outDir, relPath,
           ok: false,
           meta: stepRes.missing ? 'MISSING' : 'ERROR',
           error: stepRes.error,
+          mime: null,
           b64: null,
         });
       }
@@ -483,7 +510,7 @@ async function captureStatesSheet(browser, baseUrl, statesList, outDir, relPath,
         // Body
         if (item.b64) {
           const bytes = Uint8Array.from(atob(item.b64), (c) => c.charCodeAt(0));
-          const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+          const bitmap = await createImageBitmap(new Blob([bytes], { type: item.mime || 'image/jpeg' }));
           ctx.drawImage(bitmap, x, y + headerH, tileW, tileH);
           bitmap.close?.();
         } else {
@@ -527,6 +554,7 @@ async function captureStatesSheet(browser, baseUrl, statesList, outDir, relPath,
       errors: [...failed, ...errors],
     };
   } finally {
+    await cdp?.detach().catch(() => {});
     await Promise.race([page.close().catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
     await Promise.race([context.close().catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
   }
@@ -553,11 +581,12 @@ async function runBotSimulation(browser, baseUrl, botBundleCode, botDisplayPath,
     await attachOfflineRoute(page, opts.allowNetwork);
     await page.goto(baseUrl, { waitUntil: 'domcontentloaded', timeout: 25000 });
     const waitHookMs = opts.waitHookMs ?? 2500;
-    await waitForGameBoot(page, waitHookMs);
+    await waitForGameBoot(page, waitHookMs, { frames: 2, hookFirst: true });
 
     const hookCheck = await page.evaluate(() => ({
       hasGame: Boolean(window.__game),
       hasStep: typeof window.__game?.step === 'function',
+      hasState: typeof window.__game?.state === 'function',
       hasReset: typeof window.__game?.go?.play === 'function'
         || typeof window.__game?.reset === 'function'
         || typeof window.__game?.newGame === 'function',
@@ -568,6 +597,8 @@ async function runBotSimulation(browser, baseUrl, botBundleCode, botDisplayPath,
         ok: false,
         skipped: true,
         reason: hookCheck.hasGame ? 'window.__game.step() not found' : 'window.__game not found',
+        missingStep: true,
+        missingState: !hookCheck.hasState,
         botFile: botDisplayPath,
         simMs: Date.now() - t0,
         dt: +dt.toFixed(6),
@@ -585,7 +616,7 @@ async function runBotSimulation(browser, baseUrl, botBundleCode, botDisplayPath,
 
       if (si > 0 && !hookCheck.hasReset) {
         await page.reload({ waitUntil: 'domcontentloaded', timeout: 25000 });
-        await waitForGameBoot(page, waitHookMs);
+        await waitForGameBoot(page, waitHookMs, { frames: 2, hookFirst: true });
       }
 
       const runRes = await page.evaluate(async ({ bundleCode, skill, level, skillIndex, skills, dt, maxTime, seed }) => {
@@ -794,6 +825,8 @@ async function runBotSimulation(browser, baseUrl, botBundleCode, botDisplayPath,
     return {
       ok: errors.length === 0,
       skipped: false,
+      missingStep: false,
+      missingState: !hookCheck.hasState,
       botFile: botDisplayPath,
       simMs: Date.now() - t0,
       dt: +dt.toFixed(6),
@@ -805,6 +838,37 @@ async function runBotSimulation(browser, baseUrl, botBundleCode, botDisplayPath,
     await Promise.race([page.close().catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
     await Promise.race([context.close().catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
   }
+}
+
+/** Build a compact, copyable snippet explaining which `window.__game` hook lines to add. */
+export function buildHookHint({
+  hookInfo,
+  statesList = [],
+  missingStates = [],
+  wantBot = false,
+  missingStep = false,
+  missingState = false,
+} = {}) {
+  const needStates = statesList.length > 0 && missingStates.length > 0;
+  const needBot = wantBot && (missingStep || missingState);
+  if (!needStates && !needBot) return null;
+
+  const goNames = missingStates.length > 0
+    ? missingStates
+    : (statesList.length > 0 ? statesList : ['title', 'play', 'boss', 'win', 'lose']);
+  const goBody = goNames
+    .map((n) => `${/^[A-Za-z_$][\w$]*$/.test(n) ? n : JSON.stringify(n)}() {}`)
+    .join(', ');
+
+  if (!hookInfo?.hasGame) {
+    return `window.__game = { step(dt) { ... }, state() { return { wave, hp, money, over }; }, go: { ${goBody} } };`;
+  }
+
+  const parts = [];
+  if (wantBot && missingStep) parts.push('step(dt) { ... }');
+  if (wantBot && missingState) parts.push('state() { return { wave, hp, money, over }; }');
+  if (needStates) parts.push(`go: { ${goBody} }`);
+  return parts.join(', ');
 }
 
 const PAUSE_WORDS = /(pause|resume|restart|continue|menu|hangar|暂停|继续|重开)/i;
@@ -819,35 +883,47 @@ const STILL = 0.0002; // share of changed pixels below which two frames count as
 export async function detectEscapePause(page, opts = {}) {
   const textLines = () => page.evaluate(() => (document.body.innerText || '')
     .split('\n').map((s) => s.trim().replace(/\d+/g, '#')).filter(Boolean));
+
+  const vp = page.viewportSize?.() || { width: 1280, height: 720 };
+  const scale = Math.min(1, 320 / vp.width);
+  const sw = Math.max(1, Math.round(vp.width * scale));
+  const sh = Math.max(1, Math.round(vp.height * scale));
+  const cdp = await page.context().newCDPSession(page).catch(() => null);
+
+  const grab = async () => {
+    if (cdp) {
+      try {
+        const res = await cdp.send('Page.captureScreenshot', {
+          format: 'png',
+          clip: { x: 0, y: 0, width: vp.width, height: vp.height, scale },
+        });
+        return res.data;
+      } catch { /* fall back to page.screenshot */ }
+    }
+    return (await page.screenshot()).toString('base64');
+  };
+
   const burst = async () => {
     const frames = [];
-    for (let i = 0; i < 4; i++) {
-      if (i) await page.waitForTimeout(200);
-      frames.push((await page.screenshot()).toString('base64'));
+    for (let i = 0; i < 3; i++) {
+      const t0 = Date.now();
+      frames.push(await grab());
+      if (i < 2) {
+        const rem = Math.max(20, 120 - (Date.now() - t0));
+        await page.waitForTimeout(rem);
+      }
     }
     return frames;
   };
 
-  const playing = await burst();
-  const textBefore = new Set(await textLines());
-  await page.keyboard.press('Escape');
-  await page.waitForTimeout(550);
-  const newText = (await textLines()).filter((line) => !textBefore.has(line));
-  if (opts.shotPath) await page.screenshot({ path: opts.shotPath });
-  const held = await burst();
-  await page.keyboard.press('Escape');
-  await page.waitForTimeout(550);
-  const resumed = await burst();
-
-  if (newText.some((line) => PAUSE_WORDS.test(line))) return { paused: true, by: 'text' };
-
-  const diff = await page.evaluate(async ({ groups }) => {
-    const ctx = new OffscreenCanvas(640, 360).getContext('2d', { willReadFrequently: true });
+  const measureGroups = (groups) => page.evaluate(async ({ groups: grps, w, h }) => {
+    const ctx = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true });
     const pixels = async (b64) => {
       const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
       const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
-      ctx.drawImage(bitmap, 0, 0, 640, 360);
-      return ctx.getImageData(0, 0, 640, 360).data;
+      ctx.drawImage(bitmap, 0, 0, w, h);
+      bitmap.close?.();
+      return ctx.getImageData(0, 0, w, h).data;
     };
     const changed = (a, b) => {
       let n = 0;
@@ -856,24 +932,61 @@ export async function detectEscapePause(page, opts = {}) {
       }
       return n / (a.length / 4);
     };
-    const [playing, held, resumed] = await Promise.all(groups.map((g) => Promise.all(g.map(pixels))));
-    const motion = (f) => Math.max(...f.slice(1).map((x, i) => changed(f[i], x)));
-    return {
-      playing: motion(playing),
-      held: motion(held),
-      resumed: motion(resumed),
-      onEscape: changed(playing.at(-1), held.at(-1)),
-      afterResume: changed(playing.at(-1), resumed.at(-1)),
-    };
-  }, { groups: [playing, held, resumed] });
+    const decoded = await Promise.all(grps.map((g) => Promise.all(g.map(pixels))));
+    const motion = (f) => Math.max(
+      ...f.slice(1).map((x, i) => changed(f[i], x)),
+      f.length >= 2 ? changed(f[0], f[f.length - 1]) : 0,
+    );
+    const out = { motions: decoded.map(motion) };
+    if (decoded.length >= 2) {
+      out.firstToSecond = changed(decoded[0].at(-1), decoded[1].at(-1));
+    }
+    return out;
+  }, { groups, w: sw, h: sh });
 
-  if (diff.playing > STILL) {
-    const frozenLimit = Math.max(STILL, diff.playing * 0.1);
-    const paused = diff.held <= frozenLimit && diff.resumed > frozenLimit;
-    return { paused, by: paused ? 'picture-froze' : null };
+  try {
+    const playing = await burst();
+    const textBefore = new Set(await textLines());
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(opts.shotPath ? 250 : 320);
+    const newText = (await textLines()).filter((line) => !textBefore.has(line));
+    if (opts.shotPath) await page.screenshot({ path: opts.shotPath });
+
+    if (newText.some((line) => PAUSE_WORDS.test(line))) {
+      await page.keyboard.press('Escape').catch(() => {});
+      return { paused: true, by: 'text' };
+    }
+
+    const held = await burst();
+    const mid = await measureGroups([playing, held]);
+    const playingMotion = mid.motions[0];
+    const heldMotion = mid.motions[1];
+    const onEscape = mid.firstToSecond;
+
+    if (playingMotion > STILL) {
+      const frozenLimit = Math.max(STILL, playingMotion * 0.1);
+      if (heldMotion > frozenLimit) return { paused: false, by: null };
+    } else if (onEscape <= 0.02) {
+      return { paused: false, by: null };
+    }
+
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(260);
+    const resumed = await burst();
+    const after = await measureGroups([[playing.at(-1)], resumed]);
+    const resumedMotion = after.motions[1];
+    const afterResume = after.firstToSecond;
+
+    if (playingMotion > STILL) {
+      const frozenLimit = Math.max(STILL, playingMotion * 0.1);
+      const paused = heldMotion <= frozenLimit && resumedMotion > frozenLimit;
+      return { paused, by: paused ? 'picture-froze' : null };
+    }
+    const paused = onEscape > 0.02 && afterResume < onEscape * 0.25;
+    return { paused, by: paused ? 'picture-overlay' : null };
+  } finally {
+    await cdp?.detach().catch(() => {});
   }
-  const paused = diff.onEscape > 0.02 && diff.afterResume < diff.onEscape * 0.25;
-  return { paused, by: paused ? 'picture-overlay' : null };
 }
 
 /**
@@ -964,7 +1077,7 @@ export async function runPlaytest(targetArg, opts = {}) {
       const step = () => { if (++frames >= 6) { clearTimeout(timer); r(); } else requestAnimationFrame(step); };
       requestAnimationFrame(step);
     }));
-    await page.waitForTimeout(450);
+    await page.waitForTimeout(100);
     const bootMs = Date.now() - t0;
 
     const canvasInfo = await page.evaluate(() => {
@@ -995,7 +1108,7 @@ export async function runPlaytest(targetArg, opts = {}) {
 
     if (clickedLang.found) {
       langToggle.found = true;
-      await page.waitForTimeout(600);
+      await page.waitForTimeout(250);
       const lang2Text = await page.evaluate(() => (document.body.innerText || '').trim());
       langToggle.switched = lang2Text !== titleTextEn;
       const langShot = path.join(target.outDir, '02-title-lang2.png');
@@ -1015,12 +1128,13 @@ export async function runPlaytest(targetArg, opts = {}) {
         }
         return false;
       });
-      await page.waitForTimeout(500);
+      await page.waitForTimeout(200);
     } else if (opts.lang2) {
       const p2 = await context.newPage();
       await p2.route('**/*', (r) => (r.request().url().startsWith('http://127.0.0.1') || r.request().url().startsWith('data:') ? r.continue() : r.abort()));
       await p2.goto(`${baseUrl}?lang=${encodeURIComponent(opts.lang2)}`, { waitUntil: 'domcontentloaded' });
-      await p2.waitForTimeout(1200);
+      await waitForGameBoot(p2, 0, { frames: 3 }).catch(() => {});
+      await p2.waitForTimeout(250);
       const langShot = path.join(target.outDir, '02-title-lang2.png');
       await p2.screenshot({ path: langShot });
       shots.titleLang2 = relPath(langShot);
@@ -1046,7 +1160,7 @@ export async function runPlaytest(targetArg, opts = {}) {
       await page.keyboard.press('Space');
     }
 
-    await page.waitForTimeout(1600);
+    await page.waitForTimeout(450);
     const startShot = path.join(target.outDir, '03-play-start.png');
     await page.screenshot({ path: startShot });
     shots.playStart = relPath(startShot);
@@ -1093,13 +1207,7 @@ export async function runPlaytest(targetArg, opts = {}) {
       await page.keyboard.up(moveKey);
     }
 
-    const activeShot = path.join(target.outDir, '04-play-active.png');
-    await page.screenshot({ path: activeShot });
-    shots.playActive = relPath(activeShot);
-
-    await page.mouse.up({ button: 'left' });
-    await page.keyboard.up('Space');
-
+    // Stop isolated FPS sampling BEFORE PNG screenshot so screenshot encoding never skews p95/drops
     const fps = await page.evaluate(() => {
       window.__OG_REC = false;
       const arr = (window.__OG_FRAMES || []).slice(2);
@@ -1117,18 +1225,36 @@ export async function runPlaytest(targetArg, opts = {}) {
       };
     });
 
-    // 5. Escape pause check (input released above; let the scene settle first)
-    await page.waitForTimeout(300);
+    const activeShot = path.join(target.outDir, '04-play-active.png');
+    await page.screenshot({ path: activeShot });
+    shots.playActive = relPath(activeShot);
+
+    await page.mouse.up({ button: 'left' });
+    await page.keyboard.up('Space');
+
+    // 5. Escape pause check (input released above; let keyup settle briefly)
+    await page.waitForTimeout(80);
     const pauseShot = path.join(target.outDir, '05-pause.png');
     const pause = await detectEscapePause(page, { shotPath: pauseShot });
     const escapePaused = pause.paused;
     shots.pause = relPath(pauseShot);
 
-    const runtimeState = await page.evaluate(() => ({
-      audio: (window.__OG_AUDIO || []).map((a) => ({ state: a.state, sampleRate: a.sampleRate })),
-      storageKeys: Object.keys(localStorage),
-      hasGameHook: Boolean(window.__game),
-    }));
+    const runtimeState = await page.evaluate(() => {
+      const g = window.__game;
+      const hasGame = Boolean(g && typeof g === 'object');
+      const go = hasGame && g.go && typeof g.go === 'object' ? g.go : null;
+      return {
+        audio: (window.__OG_AUDIO || []).map((a) => ({ state: a.state, sampleRate: a.sampleRate })),
+        storageKeys: Object.keys(localStorage),
+        hookInfo: {
+          hasGame,
+          hasStep: typeof g?.step === 'function',
+          hasState: typeof g?.state === 'function',
+          hasGo: Boolean(go),
+          goKeys: go ? Object.keys(go).filter((k) => typeof go[k] === 'function') : [],
+        },
+      };
+    });
 
     await Promise.race([page.close().catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
     await Promise.race([context.close().catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
@@ -1139,26 +1265,72 @@ export async function runPlaytest(targetArg, opts = {}) {
     // =========================================================================
     let statesResult;
     let botResult;
+    const { hookInfo } = runtimeState;
     if (statesList.length > 0 || botBundleCode) {
-      const waitHookMs = runtimeState.hasGameHook ? 4000 : 300;
-      const [sRes, bRes] = await Promise.all([
-        statesList.length > 0
-          ? captureStatesSheet(browser, baseUrl, statesList, target.outDir, relPath, allowNetwork, waitHookMs)
-          : Promise.resolve(undefined),
-        botBundleCode
-          ? runBotSimulation(browser, baseUrl, botBundleCode, botDisplayPath, skills, {
-              dt: opts.botDt ? Number(opts.botDt) : undefined,
-              maxTime: opts.botMaxTime ? Number(opts.botMaxTime) : undefined,
-              seed: opts.seed ? Number(opts.seed) : undefined,
-              allowNetwork,
-              waitHookMs,
-            })
-          : Promise.resolve(undefined),
-      ]);
+      const waitHookMs = hookInfo.hasGame ? 4000 : 300;
+      const runStates = statesList.length > 0
+        ? (hookInfo.hasGame && hookInfo.hasGo
+            ? captureStatesSheet(browser, baseUrl, statesList, target.outDir, relPath, allowNetwork, waitHookMs)
+            : Promise.resolve({
+                ok: true,
+                sheet: null,
+                width: 0,
+                height: 0,
+                bytes: 0,
+                captureMs: 0,
+                count: statesList.length,
+                captured: 0,
+                missing: [...statesList],
+                items: statesList.map((name) => ({
+                  name,
+                  ok: false,
+                  missing: true,
+                  error: hookInfo.hasGame ? 'window.__game.go not found' : 'window.__game not found',
+                })),
+                errors: [],
+              }))
+        : Promise.resolve(undefined);
+
+      const dtVal = Number.isFinite(Number(opts.botDt)) && Number(opts.botDt) > 0 ? Number(opts.botDt) : 1 / 60;
+      const maxTimeVal = Number.isFinite(Number(opts.botMaxTime)) && Number(opts.botMaxTime) > 0 ? Number(opts.botMaxTime) : 600;
+      const runBot = botBundleCode
+        ? (hookInfo.hasGame && hookInfo.hasStep
+            ? runBotSimulation(browser, baseUrl, botBundleCode, botDisplayPath, skills, {
+                dt: opts.botDt ? Number(opts.botDt) : undefined,
+                maxTime: opts.botMaxTime ? Number(opts.botMaxTime) : undefined,
+                seed: opts.seed ? Number(opts.seed) : undefined,
+                allowNetwork,
+                waitHookMs,
+              })
+            : Promise.resolve({
+                ok: false,
+                skipped: true,
+                reason: hookInfo.hasGame ? 'window.__game.step() not found' : 'window.__game not found',
+                missingStep: true,
+                missingState: !hookInfo.hasState,
+                botFile: botDisplayPath,
+                simMs: 0,
+                dt: +dtVal.toFixed(6),
+                maxTime: maxTimeVal,
+                runs: [],
+                errors: [],
+              }))
+        : Promise.resolve(undefined);
+
+      const [sRes, bRes] = await Promise.all([runStates, runBot]);
       statesResult = sRes;
       botResult = bRes;
       if (statesResult?.sheet) shots.statesSheet = statesResult.sheet;
     }
+
+    const hookHint = buildHookHint({
+      hookInfo,
+      statesList,
+      missingStates: statesResult?.missing || [],
+      wantBot: Boolean(botBundleCode),
+      missingStep: Boolean(botResult?.missingStep || (botBundleCode && !hookInfo.hasStep)),
+      missingState: Boolean(botResult?.missingState || (botBundleCode && !hookInfo.hasState)),
+    });
 
     const warnings = [];
     const failures = [];
@@ -1173,6 +1345,7 @@ export async function runPlaytest(targetArg, opts = {}) {
     if (statesResult?.missing?.length) warnings.push(`Missing state hook(s): ${statesResult.missing.join(', ')}`);
     if (statesResult?.errors?.length) warnings.push(`State capture error(s): ${statesResult.errors[0]}`);
     if (botResult?.skipped) warnings.push(`Bot skipped: ${botResult.reason}`);
+    if (botResult && !botResult.skipped && botResult.missingState) warnings.push('Missing window.__game.state() hook: bot receives empty state.');
     if (botResult?.errors?.length) warnings.push(`Bot error(s): ${botResult.errors[0]}`);
 
     return {
@@ -1193,6 +1366,7 @@ export async function runPlaytest(targetArg, opts = {}) {
       shots,
       ...(statesResult ? { states: statesResult } : {}),
       ...(botResult ? { bot: botResult } : {}),
+      ...(hookHint ? { hookHint } : {}),
       warnings,
       failures,
     };
@@ -1261,7 +1435,7 @@ const HELP_TEXT = [
   '',
   'JSON: { ok, target, bundleMB, bootMs, canvas, fps, consoleErrors, pageErrors,',
   '  externalRequests, audioContexts, localStorageKeys, escapePaused, pauseDetectedBy,',
-  '  langToggle, shots, states?, bot?, warnings, failures }',
+  '  langToggle, shots, states?, bot?, hookHint?, warnings, failures }',
   '',
   'Env: CHROME_BIN or PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH.',
   'Exports: findBrowserExecutable, runPlaytest, detectEscapePause, resolvePlaytestTarget.',
@@ -1303,13 +1477,17 @@ async function main() {
       ];
       if (d.states) {
         const names = d.states.items.map((x) => (x.ok ? x.name : `${x.name}!`)).join(', ');
-        lines.push(`  States (${d.states.captured}/${d.states.count}, ${(d.states.captureMs / 1000).toFixed(1)}s): ${d.states.sheet} [${names}]`);
+        lines.push(`  States (${d.states.captured}/${d.states.count}, ${(d.states.captureMs / 1000).toFixed(1)}s): ${d.states.sheet || 'skipped'} [${names}]`);
       }
       if (d.bot) {
         lines.push(...formatBotLines(d.bot));
       }
       if (d.warnings.length) {
         lines.push(`  Warnings: ${d.warnings.join(' | ')}`);
+      }
+      if (d.hookHint) {
+        const prefix = d.hookHint.startsWith('window.__game') ? 'Add hook' : 'Add to window.__game';
+        lines.push(`  ${prefix}: ${d.hookHint}`);
       }
       return lines.join('\n');
     });
