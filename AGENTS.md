@@ -44,19 +44,19 @@ Check effects live and fix any that clash or hide the action. Quick guide: https
 
 ## Assets (optional)
 
-CC0 art, models and audio. Search by keyword; never download a pack or category list. Search in one call (supports `same style as <pack>/<item>` and `<hero> run frames`):
+CC0 art, animated characters, models, sounds and music that arrive ready to draw and play. Search once by keyword with everything the game needs, or call MCP `find_assets`; never download a pack or category list:
 
 ```sh
-curl -sS --retry 3 --retry-all-errors "https://openvfx.ai/api/assets/search?format=text&limit=3&q=goblin+sprite&q=arrow+icon&q=battle+music"
+curl -sS --retry 3 --retry-all-errors "https://openvfx.ai/api/assets/search?format=code&view=side&same_style=1&q=goblin+enemy&q=archer+tower&q=bow+shot+sound&q=battle+music"
 ```
 
-Download up to 30 `<pack>/<item>` IDs in one ZIP (`&format=json` for inline `data:` URIs; `&audio=compact` shrinks audio), or fetch single files with `curl`:
+`view` is `side`, `top-down`, `isometric`, `front` or `3d`. The reply has one script address (`format=js`: pictures, animations, audio and a tiny `Assets` runtime) and one ready line per item. To see the picks, repeat the search with `format=preview` (a labelled PNG); to swap one, change its ID in the script address. Save the script and inline it:
 
 ```sh
-curl -fsSL --retry 3 --retry-all-errors "https://openvfx.ai/api/assets/bundle?ids=pack/a,pack/b&format=zip&audio=compact" -o games/<slug>/assets.zip
+curl -fsSL --retry 3 --retry-all-errors "<script address>" -o games/<slug>/assets.js
 ```
 
-Inspect pictures before use, keep one art style, and inline what you use.
+Then use its ready lines: `await Assets.ready`, `Assets.draw(ctx, 'goblin_enemy', { x, y, height: 60, anim: 'walk', t, flip })`, `Assets.play('bow_shot')`, `Assets.music('battle')`. If the script starts with an `Omitted` comment, fetch the next script address it names too. Zip, JSON and other options: https://openvfx.ai/assets/llms.txt
 
 ## Maintainers
 
