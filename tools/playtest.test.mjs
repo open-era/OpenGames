@@ -12,6 +12,7 @@ import {
   buildHookHint,
   checkBotSkillsAlike,
   detectEscapePause,
+  extractBotResult,
   findBrowserExecutable,
   parseStateSteps,
   resolvePlaytestTarget,
@@ -826,4 +827,164 @@ test('runPlaytest --states captures arbitrary go names plus clicks, moves, keys,
   assert.equal(unhookedRes.states.captured, 2);
   assert.deepEqual(unhookedRes.states.items.map((x) => x.name), ['paused', 'resumed']);
   assert.equal(unhookedRes.hookHint, undefined);
+});
+
+// =============================================================================
+// RC5 Bugfix: playtest --bot must report `lose` (not `timeout`) when hp <= 0
+// =============================================================================
+
+test('extractBotResult maps hp/health/lives/baseHp <= 0 to lose without breaking win, timeout, or non-finite states', () => {
+  // hp/health/lives/baseHp <= 0 -> lose (with or without over)
+  assert.equal(extractBotResult({ hp: 0, over: true }), 'lose');
+  assert.equal(extractBotResult({ hp: 0, over: false }), 'lose');
+  assert.equal(extractBotResult({ hp: 0 }), 'lose');
+  assert.equal(extractBotResult({ hp: -3 }), 'lose');
+  assert.equal(extractBotResult({ health: 0, over: false }), 'lose');
+  assert.equal(extractBotResult({ lives: 0 }), 'lose');
+  assert.equal(extractBotResult({ baseHp: 0 }), 'lose');
+  assert.equal(extractBotResult({ hp: 10, baseHp: 0 }), 'lose');
+  assert.equal(extractBotResult({ hp: 10, lives: 0 }), 'lose');
+  assert.equal(extractBotResult({ gate: 0, over: true }), 'lose');
+  assert.equal(extractBotResult({ hp: 0, lives: 2, over: true }), 'lose');
+
+  // Explicit win takes precedence even if hp === 0
+  assert.equal(extractBotResult({ hp: 0, won: true }), 'win');
+  assert.equal(extractBotResult({ hp: 0, result: 'win' }), 'win');
+  assert.equal(extractBotResult({ hp: 0, mode: 'victory' }), 'win');
+  assert.equal(extractBotResult({ hp: 10, won: true }), 'win');
+  assert.equal(extractBotResult({ hp: 10, result: 'clear' }), 'win');
+
+  // Explicit lose still works when hp > 0
+  assert.equal(extractBotResult({ hp: 5, over: true, won: false }), 'lose');
+  assert.equal(extractBotResult({ hp: 5, mode: 'game_over' }), 'lose');
+  assert.equal(extractBotResult({ hp: 5, result: 'defeat' }), 'lose');
+
+  // Still-running / non-fatal states -> null (allow stepping or timeout)
+  assert.equal(extractBotResult({ hp: 5, over: false }), null);
+  assert.equal(extractBotResult({ hp: 0.04, over: false }), null);
+  assert.equal(extractBotResult({ hp: 0, lives: 2, over: false }), null);
+  assert.equal(extractBotResult({ gate: 0, over: false }), null);
+  assert.equal(extractBotResult({ shield: 0, hp: 5 }), null);
+  assert.equal(extractBotResult({ hp: NaN, health: null, lives: '0', baseHp: undefined }), null);
+  assert.equal(extractBotResult(null), null);
+});
+
+const hpOutcomeScenariosHtml = () => `<!doctype html>
+<body style="margin:0;background:#091020"><canvas id="c" width="1280" height="720"></canvas><script>
+const g = document.getElementById('c').getContext('2d');
+let paused = false, ax = 0;
+addEventListener('keydown', (e) => { if (e.code === 'Escape') paused = !paused; });
+(function loop() {
+  if (!paused) ax = (ax + 5) % 900;
+  g.fillStyle = '#13203b'; g.fillRect(0, 0, 1280, 720);
+  g.fillStyle = '#ffd166'; g.fillRect(100 + ax, 320, 80, 80);
+  if (paused) { g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(0, 0, 1280, 720); g.fillStyle = '#fff'; g.font = 'bold 54px sans-serif'; g.fillText('PAUSED', 500, 360); }
+  requestAnimationFrame(loop);
+})();
+
+const SCENARIOS = [
+  'over-hp0',        // hp -> 0, over = true, no won/result/mode
+  'noover-hp0',      // hp -> 0, over = false (game forgot to set over)
+  'basehp0',         // baseHp -> 0, over = false
+  'lives0',          // lives -> 0, over = false
+  'health0-final',   // health -> 0 right at maxTime boundary (over = false)
+  'survive-timeout', // hp stays > 0 until maxTime -> timeout
+  'win-won',         // won: true (even with hp: 0) -> win
+  'win-result',      // result: 'win' (even with hp: 0) -> win
+];
+let runIdx = -1;
+let scenario = SCENARIOS[0];
+let t = 0, hp = 5, over = false, won = undefined, result = undefined;
+
+window.__game = {
+  step(dt) {
+    t += dt;
+    if (scenario === 'over-hp0' && t >= 2) { hp = 0; over = true; }
+    else if (scenario === 'noover-hp0' && t >= 2) { hp = 0; over = false; }
+    else if (scenario === 'basehp0' && t >= 2) { hp = 0; over = false; }
+    else if (scenario === 'lives0' && t >= 2) { hp = 0; over = false; }
+    else if (scenario === 'health0-final' && t >= 5 - 1e-6) { hp = 0; over = false; }
+    else if (scenario === 'win-won' && t >= 2) { hp = 0; over = true; won = true; }
+    else if (scenario === 'win-result' && t >= 2) { hp = 0; over = true; result = 'win'; }
+  },
+  state() {
+    const base = { wave: 1, time: +t.toFixed(2), money: 100, over };
+    if (scenario === 'basehp0') return { ...base, baseHp: hp };
+    if (scenario === 'lives0') return { ...base, lives: hp };
+    if (scenario === 'health0-final') return { ...base, health: hp };
+    if (won !== undefined) return { ...base, hp, won };
+    if (result !== undefined) return { ...base, hp, result };
+    return { ...base, hp };
+  },
+  go: {
+    play() {
+      runIdx++;
+      scenario = SCENARIOS[runIdx] || 'survive-timeout';
+      t = 0; hp = 5; over = false; won = undefined; result = undefined;
+    },
+  },
+};
+</script></body>`;
+
+test('runPlaytest --bot stops and reports lose (not timeout) when hp/health/lives/baseHp <= 0, while preserving timeout and win', { skip: !executablePath }, async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'og-playtest-hp0-lose-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const htmlPath = path.join(dir, 'index.html');
+  const botPath = path.join(dir, 'bot.mjs');
+  fs.writeFileSync(htmlPath, hpOutcomeScenariosHtml(), 'utf8');
+  fs.writeFileSync(botPath, 'export default function play() {}', 'utf8');
+
+  const skills = [
+    'over-hp0',
+    'noover-hp0',
+    'basehp0',
+    'lives0',
+    'health0-final',
+    'survive-timeout',
+    'win-won',
+    'win-result',
+  ];
+  const res = await runPlaytest(htmlPath, {
+    cwd: dir,
+    duration: 2,
+    bot: botPath,
+    skills,
+    botMaxTime: 5,
+  });
+  assert.equal(res.ok, true, res.failures.join(' | '));
+  assert.equal(res.bot.runs.length, skills.length);
+  const bySkill = Object.fromEntries(res.bot.runs.map((r) => [r.skill, r]));
+
+  // 1) hp = 0, over = true (no won/result) -> lose, stops immediately
+  assert.equal(bySkill['over-hp0'].result, 'lose', `over-hp0: ${JSON.stringify(bySkill['over-hp0'])}`);
+  assert.equal(bySkill['over-hp0'].health, 0);
+  assert.ok(bySkill['over-hp0'].time < 3, `expected early stop on over-hp0, got ${bySkill['over-hp0'].time}s`);
+
+  // 2) hp = 0, over = false (game forgot to set over) -> lose, stops immediately
+  assert.equal(bySkill['noover-hp0'].result, 'lose', `noover-hp0: ${JSON.stringify(bySkill['noover-hp0'])}`);
+  assert.equal(bySkill['noover-hp0'].health, 0);
+  assert.ok(bySkill['noover-hp0'].time < 3, `expected early stop on noover-hp0, got ${bySkill['noover-hp0'].time}s`);
+
+  // 3) baseHp = 0 without over -> lose, stops immediately
+  assert.equal(bySkill['basehp0'].result, 'lose', `basehp0: ${JSON.stringify(bySkill['basehp0'])}`);
+  assert.equal(bySkill['basehp0'].health, 0);
+  assert.ok(bySkill['basehp0'].time < 3, `expected early stop on basehp0, got ${bySkill['basehp0'].time}s`);
+
+  // 4) lives = 0 without over -> lose, stops immediately
+  assert.equal(bySkill['lives0'].result, 'lose', `lives0: ${JSON.stringify(bySkill['lives0'])}`);
+  assert.equal(bySkill['lives0'].health, 0);
+  assert.ok(bySkill['lives0'].time < 3, `expected early stop on lives0, got ${bySkill['lives0'].time}s`);
+
+  // 5) health = 0 right at maxTime loop termination (over = false) -> lose, NOT timeout
+  assert.equal(bySkill['health0-final'].result, 'lose', `health0-final: ${JSON.stringify(bySkill['health0-final'])}`);
+  assert.equal(bySkill['health0-final'].health, 0);
+
+  // 6) Survives with hp > 0 until maxTime -> still timeout
+  assert.equal(bySkill['survive-timeout'].result, 'timeout', `survive-timeout: ${JSON.stringify(bySkill['survive-timeout'])}`);
+  assert.equal(bySkill['survive-timeout'].health, 5);
+  assert.ok(bySkill['survive-timeout'].time >= 4.9);
+
+  // 7) Explicit win via won: true or result: 'win' -> still win (even if hp === 0)
+  assert.equal(bySkill['win-won'].result, 'win', `win-won: ${JSON.stringify(bySkill['win-won'])}`);
+  assert.equal(bySkill['win-result'].result, 'win', `win-result: ${JSON.stringify(bySkill['win-result'])}`);
 });

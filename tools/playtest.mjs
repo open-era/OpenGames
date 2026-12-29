@@ -165,6 +165,41 @@ export function checkBotSkillsAlike(runs) {
   return `all skills ended alike (${parts.join(', ')}) — check bot actions/cadence or game difficulty`;
 }
 
+/**
+ * Determine a bot run's terminal outcome (`'win'`, `'lose'`, or `null` if still running) from
+ * a `window.__game.state()` snapshot. Explicit win/lose flags take precedence; otherwise any
+ * finite lethal health field (`hp`, `health`, `lives`, `baseHp`, or `gate` when `over` is truthy)
+ * at or below `0` counts as `'lose'` (unless the player still has `lives > 0` and `over` is not set).
+ */
+export function extractBotResult(s) {
+  if (!s || typeof s !== 'object') return null;
+  if (typeof s.result === 'string' && s.result) {
+    if (/^(win|victory|clear|cleared)$/i.test(s.result)) return 'win';
+    if (/^(lose|loss|defeat|gameover|game_over|dead|fail|failed)$/i.test(s.result)) return 'lose';
+  }
+  if (s.won === true || s.win === true) return 'win';
+  if (s.lose === true || s.lost === true) return 'lose';
+  const m = String(s.mode ?? s.phase ?? s.screen ?? '').toLowerCase();
+  if (m === 'win' || m === 'victory' || m === 'clear' || m === 'cleared') return 'win';
+  if (m === 'lose' || m === 'loss' || m === 'defeat' || m === 'gameover' || m === 'game_over' || m === 'dead') return 'lose';
+  if ((Boolean(s.over) || m === 'results') && s.won === false) return 'lose';
+
+  const finiteNum = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+  const lives = finiteNum(s.lives);
+  if (lives !== null && lives <= 0) return 'lose';
+  const baseHp = finiteNum(s.baseHp);
+  if (baseHp !== null && baseHp <= 0) return 'lose';
+  const gate = finiteNum(s.gate);
+  if (Boolean(s.over) && gate !== null && gate <= 0) return 'lose';
+  const hp = finiteNum(s.hp);
+  const health = finiteNum(s.health);
+  if ((hp !== null && hp <= 0) || (health !== null && health <= 0)) {
+    if (Boolean(s.over) || lives === null || lives <= 0) return 'lose';
+  }
+
+  return null;
+}
+
 const KEY_ALIASES = Object.freeze({
   esc: 'Escape',
   escape: 'Escape',
@@ -583,7 +618,7 @@ function formatStateMeta(st) {
   const parts = [];
   const wave = st.wave ?? st.level ?? st.stage;
   if (wave !== undefined && wave !== null) parts.push(`w${wave}`);
-  const hp = st.health ?? st.hp ?? st.gate ?? st.lives;
+  const hp = st.health ?? st.hp ?? st.baseHp ?? st.gate ?? st.lives;
   if (hp !== undefined && hp !== null) parts.push(`hp:${typeof hp === 'number' ? Math.round(hp) : hp}`);
   const money = st.money ?? st.gold ?? st.coins ?? st.cash ?? st.credits;
   if (money !== undefined && money !== null) parts.push(`$${typeof money === 'number' ? Math.round(money) : money}`);
@@ -960,7 +995,7 @@ async function runBotSimulation(browser, baseUrl, botBundleCode, botDisplayPath,
         await waitForGameBoot(page, waitHookMs, { frames: 2, hookFirst: true });
       }
 
-      const runRes = await page.evaluate(async ({ bundleCode, skill, level, skillIndex, skills, rateHz, delay, dt, maxTime, seed }) => {
+      const runRes = await page.evaluate(async ({ bundleCode, extractResultSrc, skill, level, skillIndex, skills, rateHz, delay, dt, maxTime, seed }) => {
         // Halt rAF rendering and no-op Canvas/WebGL draw calls during headless simulation
         window.__OG_SIM_PAUSED_RAF = true;
         window.__OG_SIM_NO_RENDER = true;
@@ -1026,24 +1061,11 @@ async function runBotSimulation(browser, baseUrl, botBundleCode, botDisplayPath,
           return out;
         };
 
-        const extractResult = (s) => {
-          if (!s || typeof s !== 'object') return null;
-          if (typeof s.result === 'string' && s.result) {
-            if (/^(win|victory|clear|cleared)$/i.test(s.result)) return 'win';
-            if (/^(lose|loss|defeat|gameover|dead|fail)$/i.test(s.result)) return 'lose';
-          }
-          if (s.won === true || s.win === true) return 'win';
-          if (s.lose === true || s.lost === true) return 'lose';
-          const m = String(s.mode ?? s.phase ?? s.screen ?? '').toLowerCase();
-          if (m === 'win' || m === 'victory') return 'win';
-          if (m === 'lose' || m === 'loss' || m === 'defeat' || m === 'gameover') return 'lose';
-          if ((s.over === true || m === 'results') && s.won === false) return 'lose';
-          return null;
-        };
+        const extractResult = new Function(`return (${extractResultSrc});`)();
 
         const numOrNull = (v) => (typeof v === 'number' && Number.isFinite(v) ? +v.toFixed(1) : null);
         const getWave = (s) => (s?.wave ?? s?.level ?? s?.stage ?? null);
-        const getHealth = (s) => numOrNull(s?.health ?? s?.hp ?? s?.gate ?? s?.lives ?? s?.shield);
+        const getHealth = (s) => numOrNull(s?.health ?? s?.hp ?? s?.baseHp ?? s?.gate ?? s?.lives ?? s?.shield);
         const getMoney = (s) => numOrNull(s?.money ?? s?.gold ?? s?.coins ?? s?.cash ?? s?.credits ?? s?.score);
         const getTime = (s, fallback) => {
           const v = s?.time ?? s?.t;
@@ -1240,7 +1262,7 @@ async function runBotSimulation(browser, baseUrl, botBundleCode, botDisplayPath,
           waves,
           finalState: cleanFinal,
         };
-      }, { bundleCode: botBundleCode, skill, level, skillIndex: si, skills, rateHz: profile.rateHz, delay: profile.delay, dt, maxTime, seed });
+      }, { bundleCode: botBundleCode, extractResultSrc: extractBotResult.toString(), skill, level, skillIndex: si, skills, rateHz: profile.rateHz, delay: profile.delay, dt, maxTime, seed });
 
       runs.push(runRes);
       if (runRes.error) errors.push(`${skill}: ${runRes.error}`);
