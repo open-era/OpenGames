@@ -213,3 +213,179 @@ test('runPlaytest checks a standalone game folder that has no game.json', { skip
   assert.equal(res.escapePaused, true);
   assert.equal(Object.keys(res.shots).length, 4);
 });
+
+test('parseArgs parses --bot, --states, and --skills with values cleanly', () => {
+  const parsed = parseArgs([
+    'games/demo/dist/index.html',
+    '--states', 'title,play,boss,win,lose',
+    '--bot', 'bot.js',
+    '--skills', 'weak,medium,strong',
+    '--json',
+  ]);
+  assert.deepEqual(parsed._, ['games/demo/dist/index.html']);
+  assert.equal(parsed.states, 'title,play,boss,win,lose');
+  assert.equal(parsed.bot, 'bot.js');
+  assert.equal(parsed.skills, 'weak,medium,strong');
+  assert.equal(parsed.json, true);
+});
+
+test('playtest CLI --help documents --states, --bot, --skills, window.__game, and tools/pack.mjs', () => {
+  const help = spawnSync(process.execPath, [PLAYTEST_CLI, '--help'], { encoding: 'utf8' });
+  assert.equal(help.status, 0, help.stderr);
+  for (const token of ['--states', '--bot', '--skills', 'window.__game', 'states-sheet.jpg', 'tools/pack.mjs']) {
+    assert.ok(help.stdout.includes(token), `Help text missing "${token}"`);
+  }
+});
+
+// Hooked canvas game with window.__game = { step(dt), state(), go: { title, play, boss, win, lose } }
+const hookedGameHtml = () => `<!doctype html>
+<body style="margin:0;background:#091020"><canvas id="game" width="1280" height="720"></canvas><script>
+const cv = document.getElementById('game');
+const g = cv.getContext('2d');
+let mode = 'title', paused = false, wave = 1, t = 0, hp = 20, money = 100, dmgPower = 1, waveTimer = 0;
+let rendersDuringStep = 0;
+let stepping = false;
+function resetPlay() {
+  mode = 'play'; paused = false; wave = 1; t = 0; hp = 20; money = 100; dmgPower = 1; waveTimer = 0;
+}
+function simStep(dt) {
+  stepping = true;
+  if (mode !== 'play' || paused) { stepping = false; return; }
+  t += dt;
+  waveTimer += dt;
+  if (waveTimer >= 10) {
+    waveTimer -= 10;
+    const pressure = wave * 3;
+    const leak = Math.max(0, pressure - dmgPower * 2);
+    hp = Math.max(0, hp - leak);
+    money += 50;
+    if (hp <= 0) { mode = 'lose'; }
+    else if (wave >= 4) { mode = 'win'; }
+    else { wave++; }
+  }
+  stepping = false;
+}
+addEventListener('keydown', (e) => {
+  if (mode === 'title' && (e.code === 'Enter' || e.code === 'Space')) resetPlay();
+  else if (e.code === 'Escape') paused = !paused;
+});
+const colors = { title: '#1b2a4a', play: '#1e3f20', boss: '#4a1b2b', win: '#1b4a42', lose: '#3a1a1a' };
+let animX = 0;
+function render() {
+  if (stepping) rendersDuringStep++;
+  if (!paused) animX = (animX + 6) % 1000;
+  g.fillStyle = colors[mode] || '#222';
+  g.fillRect(0, 0, 1280, 720);
+  g.fillStyle = '#ffd166';
+  g.fillRect(100 + animX, 420, 80, 80);
+  g.fillStyle = '#fff';
+  g.font = 'bold 54px sans-serif';
+  g.fillText(mode.toUpperCase() + ' W' + wave + ' HP:' + hp + ' $' + money, 80, 140);
+  if (paused) { g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(0, 0, 1280, 720); g.fillStyle = '#fff'; g.fillText('PAUSED', 500, 360); }
+}
+(function loop() { render(); requestAnimationFrame(loop); })();
+window.__game = {
+  step(dt) { simStep(dt); },
+  state() { return { mode, wave, time: +t.toFixed(2), health: hp, money, result: mode === 'win' || mode === 'lose' ? mode : null, rendersDuringStep }; },
+  upgrade() { if (money >= 60) { money -= 60; dmgPower += 2; return true; } return false; },
+  go: {
+    title() { mode = 'title'; paused = false; },
+    play() { resetPlay(); },
+    boss() { resetPlay(); wave = 4; hp = 15; money = 260; mode = 'boss'; },
+    win() { resetPlay(); wave = 4; hp = 18; money = 340; mode = 'win'; },
+    lose() { resetPlay(); wave = 3; hp = 0; money = 80; mode = 'lose'; },
+  },
+};
+</script></body>`;
+
+const sampleBotEsm = `
+const TARGET_UPGRADES = { weak: 0, medium: 2, strong: 5 };
+let bought = 0;
+export default function play(state, api) {
+  const cap = TARGET_UPGRADES[api.skill] ?? Math.round(api.level * 5);
+  if (bought < cap && state.money >= 60) {
+    if (api.game.upgrade()) bought++;
+  }
+}
+`;
+
+const sampleBotCjs = `
+module.exports = function step(state, api) {
+  if (api.level >= 0.5 && state.money >= 60) api.game.upgrade();
+};
+`;
+
+test('runPlaytest --states + --bot runs in one command, creates labelled states-sheet.jpg and skill table', { skip: !executablePath }, async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'og-playtest-hooked-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const htmlPath = path.join(dir, 'index.html');
+  const botPath = path.join(dir, 'bot.mjs');
+  const cjsBotPath = path.join(dir, 'bot.cjs');
+  fs.writeFileSync(htmlPath, hookedGameHtml(), 'utf8');
+  fs.writeFileSync(botPath, sampleBotEsm, 'utf8');
+  fs.writeFileSync(cjsBotPath, sampleBotCjs, 'utf8');
+
+  const t0 = Date.now();
+  const proc = spawnSync(
+    process.execPath,
+    [PLAYTEST_CLI, 'index.html', '--states', 'title,play,boss,win,lose', '--bot', 'bot.mjs', '--skills', 'weak,medium,strong', '--duration', '2'],
+    { cwd: dir, encoding: 'utf8', timeout: 45000 },
+  );
+  const elapsedMs = Date.now() - t0;
+  assert.equal(proc.status, 0, `stderr=${proc.stderr}\nstdout=${proc.stdout}`);
+  assert.ok(elapsedMs < 30000, `expected <30s, took ${elapsedMs}ms`);
+
+  const outLines = proc.stdout.trim().split(/\r?\n/);
+  assert.ok(outLines.length < 25, `expected <25 stdout lines, got ${outLines.length}:\n${proc.stdout}`);
+  assert.match(proc.stdout, /states-sheet\.jpg/);
+  assert.match(proc.stdout, /\bweak\b/);
+  assert.match(proc.stdout, /\bmedium\b/);
+  assert.match(proc.stdout, /\bstrong\b/);
+
+  const sheetAbs = path.join(dir, '.shots', 'playtest', 'states-sheet.jpg');
+  assert.equal(fs.existsSync(sheetAbs), true, 'states-sheet.jpg must exist');
+  const sheetBytes = fs.readFileSync(sheetAbs);
+  assert.equal(sheetBytes[0], 0xff);
+  assert.equal(sheetBytes[1], 0xd8);
+  assert.ok(sheetBytes.length > 5000, `sheet too small: ${sheetBytes.length}`);
+
+  // Also test JSON output + CJS bot + missing state graceful handling
+  const res = await runPlaytest(htmlPath, {
+    cwd: dir,
+    duration: 2,
+    states: ['title', 'play', 'missingState'],
+    bot: cjsBotPath,
+    skills: ['weak', 'strong'],
+  });
+  assert.equal(res.ok, true, res.failures.join(' | '));
+  assert.equal(res.states.captured, 2);
+  assert.deepEqual(res.states.missing, ['missingState']);
+  assert.equal(res.bot.runs.length, 2);
+  assert.equal(res.bot.runs[0].skill, 'weak');
+  assert.equal(res.bot.runs[0].result, 'lose');
+  assert.equal(res.bot.runs[1].skill, 'strong');
+  assert.equal(res.bot.runs[1].result, 'win');
+  assert.ok(res.bot.runs[1].waves.length >= 2, 'per-wave snapshots recorded');
+  assert.equal(res.bot.runs[1].finalState.rendersDuringStep, 0, 'no rendering during headless step');
+});
+
+test('runPlaytest --states and --bot report cleanly without crashing on unhooked game', { skip: !executablePath }, async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'og-playtest-unhooked-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const htmlPath = path.join(dir, 'index.html');
+  const botPath = path.join(dir, 'bot.js');
+  fs.writeFileSync(htmlPath, canvasGame({ moving: true, pauses: true }), 'utf8');
+  fs.writeFileSync(botPath, 'export default function play() {}', 'utf8');
+
+  const res = await runPlaytest(htmlPath, {
+    cwd: dir,
+    duration: 2,
+    states: ['title', 'boss'],
+    bot: botPath,
+  });
+  assert.equal(res.ok, true, res.failures.join(' | '));
+  assert.equal(res.states.captured, 0);
+  assert.deepEqual(res.states.missing, ['title', 'boss']);
+  assert.equal(res.bot.skipped, true);
+  assert.ok(res.warnings.length >= 1);
+});

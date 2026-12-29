@@ -4,20 +4,26 @@
  *
  * Works on ANY HTML5 browser game (Vanilla WebGL2, Canvas2D, Three.js, Pixi, etc.) — ZERO engine ABI required.
  * Launches headless Chrome/Edge at 1280x720 over a local offline HTTP server, tests real user interactions
- * (title, live language toggle + return-toggle leak check, start, live KB+mouse gameplay, FPS, WebAudio,
- * Escape pause, localStorage persistence), and saves 5 PNG screenshots for visual inspection.
+ * (title, live language toggle + return-toggle leak check, start, live KB+mouse gameplay, isolated FPS, WebAudio,
+ * Escape pause, localStorage persistence), and saves screenshots for visual inspection.
+ *
+ * Optional `window.__game` hook unlocks one-command visual state contact sheets (`--states`) and fast
+ * zero-render multi-skill headless bot runs (`--bot`), executed in parallel after isolated FPS capture.
  *
  * Usage:
  *   node tools/playtest.mjs <path/to/dist/index.html | path/to/game-dir | slug>
- *     [--out <shots-dir>] [--duration <sec, default 6>] [--lang2 <zh|ja|es|...>] [--allow-network] [--json] [-h|--help]
+ *     [--out <shots-dir>] [--duration <sec, default 6>] [--lang2 <zh|ja|es|...>]
+ *     [--states title,play,boss,win,lose] [--bot bot.js] [--skills novice,normal,skilled]
+ *     [--allow-network] [--json] [-h|--help]
  */
 
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
+import * as esbuild from 'esbuild';
 import { chromium } from 'playwright-core';
 import {
-  ROOT, GAMES_DIR, resolveGame, toRelPath, parseArgs, emitResult, failResult, isMainModule,
+  ROOT, GAMES_DIR, resolveGame, toRelPath, parseArgs, emitResult, failResult, codedError, isMainModule,
 } from './lib/cli.mjs';
 
 const MIME_TYPES = {
@@ -39,6 +45,8 @@ const MIME_TYPES = {
   '.ogg': 'audio/ogg',
   '.wav': 'audio/wav',
 };
+
+const DEFAULT_SKILLS = ['novice', 'normal', 'skilled'];
 
 /** Locate a local Chromium / Chrome / Edge binary across Windows, macOS, and Linux. */
 export function findBrowserExecutable(explicit = '') {
@@ -131,6 +139,49 @@ export function resolvePlaytestTarget(targetArg, opts = {}) {
   };
 }
 
+function parseCsvList(val) {
+  if (!val) return [];
+  const arr = Array.isArray(val) ? val : String(val).split(',');
+  return arr.map((s) => String(s).trim()).filter(Boolean);
+}
+
+function resolveBotPath(botArg, cwd, targetRootDir) {
+  if (!botArg || typeof botArg !== 'string') {
+    throw codedError('MISSING_BOT', 'Missing bot file path for --bot.', 'Pass --bot <path/to/bot.js>.');
+  }
+  const parentRoot = path.basename(targetRootDir) === 'dist' ? path.dirname(targetRootDir) : targetRootDir;
+  const candidates = path.isAbsolute(botArg)
+    ? [botArg]
+    : [
+        path.resolve(cwd, botArg),
+        path.resolve(targetRootDir, botArg),
+        path.resolve(parentRoot, botArg),
+        path.resolve(ROOT, botArg),
+      ];
+  for (const c of candidates) {
+    if (fs.existsSync(c) && fs.statSync(c).isFile()) return c;
+  }
+  throw codedError('MISSING_BOT', `Bot file not found: ${botArg}`, 'Check the path passed to --bot.');
+}
+
+async function compileBotBundle(botAbsPath) {
+  try {
+    const res = await esbuild.build({
+      entryPoints: [botAbsPath],
+      bundle: true,
+      write: false,
+      format: 'iife',
+      globalName: '__OG_BOT_MOD',
+      platform: 'browser',
+      target: 'es2022',
+      logLevel: 'silent',
+    });
+    return res.outputFiles[0].text;
+  } catch (err) {
+    throw codedError('BOT_COMPILE_ERROR', `Failed to load bot ${botAbsPath}: ${err?.message || err}`);
+  }
+}
+
 function startLocalServer(rootDir, entryFile) {
   return new Promise((resolve) => {
     const server = http.createServer((req, res) => {
@@ -153,6 +204,607 @@ function startLocalServer(rootDir, entryFile) {
       resolve({ server, port: server.address().port });
     });
   });
+}
+
+function attachOfflineRoute(page, allowNetwork, externalList) {
+  return page.route('**/*', (route) => {
+    const url = route.request().url();
+    if (url.startsWith('http://127.0.0.1') || url.startsWith('data:') || url.startsWith('blob:')) {
+      route.continue();
+    } else {
+      if (externalList) externalList.push(url);
+      if (allowNetwork) route.continue();
+      else route.abort();
+    }
+  });
+}
+
+async function waitForGameBoot(page, waitHookMs = 2500) {
+  await page.waitForSelector('canvas', { timeout: 12000 });
+  await page.evaluate(() => new Promise((r) => {
+    let frames = 0;
+    const timer = setTimeout(r, 3000);
+    const step = () => { if (++frames >= 6) { clearTimeout(timer); r(); } else requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  }));
+  if (waitHookMs > 0) {
+    await page.waitForFunction(() => Boolean(window.__game), null, { timeout: waitHookMs }).catch(() => null);
+  }
+}
+
+const SILENT_AUDIO_INIT = () => {
+  const nop = () => {};
+  const fakeParam = () => ({
+    value: 0,
+    setValueAtTime: nop,
+    linearRampToValueAtTime: nop,
+    exponentialRampToValueAtTime: nop,
+    setTargetAtTime: nop,
+    setValueCurveAtTime: nop,
+    cancelScheduledValues: nop,
+  });
+  const fakeNode = () => ({
+    connect() { return this; },
+    disconnect: nop,
+    start: nop,
+    stop: nop,
+    gain: fakeParam(),
+    frequency: fakeParam(),
+    detune: fakeParam(),
+    Q: fakeParam(),
+    playbackRate: fakeParam(),
+    pan: fakeParam(),
+    threshold: fakeParam(),
+    knee: fakeParam(),
+    ratio: fakeParam(),
+    attack: fakeParam(),
+    release: fakeParam(),
+    type: 'sine',
+    buffer: null,
+    loop: false,
+    onended: null,
+  });
+  const MockAC = function () {
+    return {
+      state: 'running',
+      currentTime: 0,
+      sampleRate: 44100,
+      destination: fakeNode(),
+      resume: () => Promise.resolve(),
+      suspend: () => Promise.resolve(),
+      close: () => Promise.resolve(),
+      createGain: fakeNode,
+      createOscillator: fakeNode,
+      createBiquadFilter: fakeNode,
+      createBufferSource: fakeNode,
+      createDynamicsCompressor: fakeNode,
+      createStereoPanner: fakeNode,
+      createPanner: fakeNode,
+      createConvolver: fakeNode,
+      createWaveShaper: fakeNode,
+      createAnalyser: () => ({ ...fakeNode(), fftSize: 256, frequencyBinCount: 128, getByteFrequencyData: nop, getByteTimeDomainData: nop }),
+      createBuffer: (ch, len, sr) => ({
+        numberOfChannels: ch,
+        length: len,
+        sampleRate: sr,
+        duration: len / (sr || 44100),
+        getChannelData: () => new Float32Array(len),
+      }),
+      decodeAudioData: (_buf, ok) => {
+        const b = { duration: 0.1, length: 4410, sampleRate: 44100, numberOfChannels: 1, getChannelData: () => new Float32Array(4410) };
+        if (typeof ok === 'function') ok(b);
+        return Promise.resolve(b);
+      },
+    };
+  };
+  if (window.AudioContext || window.webkitAudioContext) {
+    window.AudioContext = MockAC;
+    if (window.webkitAudioContext) window.webkitAudioContext = MockAC;
+  }
+  if (typeof HTMLMediaElement !== 'undefined' && HTMLMediaElement.prototype) {
+    HTMLMediaElement.prototype.play = () => Promise.resolve();
+  }
+};
+
+const HEADLESS_SIM_INIT = () => {
+  window.__OG_SIM_PAUSED_RAF = false;
+  window.__OG_SIM_NO_RENDER = false;
+  const origRaf = window.requestAnimationFrame.bind(window);
+  window.requestAnimationFrame = (cb) => {
+    if (window.__OG_SIM_PAUSED_RAF) return 0;
+    return origRaf(cb);
+  };
+  if (typeof CanvasRenderingContext2D !== 'undefined') {
+    const proto = CanvasRenderingContext2D.prototype;
+    for (const m of ['drawImage', 'fillRect', 'strokeRect', 'fillText', 'strokeText', 'fill', 'stroke', 'clearRect', 'putImageData']) {
+      const orig = proto[m];
+      if (typeof orig === 'function') {
+        proto[m] = function (...args) {
+          if (window.__OG_SIM_NO_RENDER) return;
+          return orig.apply(this, args);
+        };
+      }
+    }
+  }
+  for (const Ctor of [window.WebGLRenderingContext, window.WebGL2RenderingContext]) {
+    if (!Ctor || !Ctor.prototype) continue;
+    for (const m of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'clear']) {
+      const orig = Ctor.prototype[m];
+      if (typeof orig === 'function') {
+        Ctor.prototype[m] = function (...args) {
+          if (window.__OG_SIM_NO_RENDER) return;
+          return orig.apply(this, args);
+        };
+      }
+    }
+  }
+};
+
+function formatStateMeta(st) {
+  if (!st || typeof st !== 'object') return '';
+  const parts = [];
+  const wave = st.wave ?? st.level ?? st.stage;
+  if (wave !== undefined && wave !== null) parts.push(`w${wave}`);
+  const hp = st.health ?? st.hp ?? st.gate ?? st.lives;
+  if (hp !== undefined && hp !== null) parts.push(`hp:${typeof hp === 'number' ? Math.round(hp) : hp}`);
+  const money = st.money ?? st.gold ?? st.coins ?? st.cash ?? st.credits;
+  if (money !== undefined && money !== null) parts.push(`$${typeof money === 'number' ? Math.round(money) : money}`);
+  const time = st.time ?? st.t;
+  if (typeof time === 'number' && Number.isFinite(time) && time > 0) parts.push(`${Math.round(time)}s`);
+  if (!parts.length && st.mode) parts.push(String(st.mode));
+  return parts.join(' ');
+}
+
+/**
+ * Capture every requested state via `window.__game.go[name]()` in ONE page and composite
+ * all frames into ONE labelled contact sheet (`states-sheet.jpg`).
+ */
+async function captureStatesSheet(browser, baseUrl, statesList, outDir, relPath, allowNetwork, waitHookMs = 2500) {
+  const t0 = Date.now();
+  const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (err) => errors.push(String(err)));
+
+  try {
+    await page.addInitScript(SILENT_AUDIO_INIT);
+    await attachOfflineRoute(page, allowNetwork);
+    await page.goto(baseUrl, { waitUntil: 'domcontentloaded', timeout: 25000 });
+    await waitForGameBoot(page, waitHookMs);
+
+    const items = [];
+    const tiles = [];
+
+    for (let i = 0; i < statesList.length; i++) {
+      const name = statesList[i];
+      const stepRes = await page.evaluate(async (stateName) => {
+        const g = window.__game;
+        if (!g) return { ok: false, missing: true, error: 'window.__game not found' };
+        const go = g.go;
+        let fn = go && typeof go[stateName] === 'function' ? go[stateName] : null;
+        if (!fn && go && typeof go === 'object') {
+          const hit = Object.keys(go).find((k) => k.toLowerCase() === stateName.toLowerCase() && typeof go[k] === 'function');
+          if (hit) fn = go[hit];
+        }
+        if (!fn) {
+          return { ok: false, missing: true, error: `window.__game.go.${stateName}() not found` };
+        }
+        try {
+          await fn.call(go);
+          if (typeof g.render === 'function') g.render();
+          // Let 2 animation frames paint the new state cleanly without stepping past carefully staged frames
+          await new Promise((resolve) => {
+            let n = 0;
+            const guard = setTimeout(resolve, 160);
+            const tick = () => {
+              if (++n >= 2) { clearTimeout(guard); resolve(); }
+              else requestAnimationFrame(tick);
+            };
+            requestAnimationFrame(tick);
+          });
+          let snapshot = null;
+          if (typeof g.state === 'function') {
+            try { snapshot = JSON.parse(JSON.stringify(g.state())); } catch { snapshot = null; }
+          }
+          return { ok: true, missing: false, state: snapshot };
+        } catch (err) {
+          return { ok: false, missing: false, error: String(err?.message || err) };
+        }
+      }, name);
+
+      if (stepRes.ok) {
+        const pngBuf = await page.screenshot({ type: 'png' });
+        items.push({ name, ok: true, ...(stepRes.state ? { state: stepRes.state } : {}) });
+        tiles.push({
+          index: i + 1,
+          name,
+          ok: true,
+          meta: formatStateMeta(stepRes.state),
+          b64: pngBuf.toString('base64'),
+        });
+      } else {
+        items.push({ name, ok: false, missing: Boolean(stepRes.missing), error: stepRes.error });
+        tiles.push({
+          index: i + 1,
+          name,
+          ok: false,
+          meta: stepRes.missing ? 'MISSING' : 'ERROR',
+          error: stepRes.error,
+          b64: null,
+        });
+      }
+    }
+
+    // Composite all tiles into ONE compact, sharp labelled JPEG contact sheet inside Chromium
+    const sheetData = await page.evaluate(async (tileList) => {
+      const n = tileList.length;
+      const cols = n <= 1 ? 1 : (n === 2 || n === 4 ? 2 : (n <= 9 ? 3 : 4));
+      const rows = Math.ceil(n / cols);
+      const tileW = 640;
+      const tileH = 360;
+      const headerH = 34;
+      const pad = 10;
+      const W = pad + cols * (tileW + pad);
+      const H = pad + rows * (tileH + headerH + pad);
+
+      const canvas = document.createElement('canvas');
+      canvas.width = W;
+      canvas.height = H;
+      const ctx = canvas.getContext('2d');
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.fillStyle = '#0b101b';
+      ctx.fillRect(0, 0, W, H);
+
+      for (let i = 0; i < n; i++) {
+        const item = tileList[i];
+        const col = i % cols;
+        const row = Math.floor(i / cols);
+        const x = pad + col * (tileW + pad);
+        const y = pad + row * (tileH + headerH + pad);
+
+        // Header bar
+        ctx.fillStyle = item.ok ? '#162033' : '#4a1520';
+        ctx.fillRect(x, y, tileW, headerH);
+
+        ctx.fillStyle = '#f8fafc';
+        ctx.font = 'bold 18px system-ui, -apple-system, "Segoe UI", sans-serif';
+        ctx.textBaseline = 'middle';
+        ctx.textAlign = 'left';
+        ctx.fillText(`${item.index}. ${item.name}`, x + 12, y + headerH / 2 + 1);
+
+        if (item.meta) {
+          ctx.fillStyle = item.ok ? '#93c5fd' : '#fca5a5';
+          ctx.font = '14px ui-monospace, Consolas, monospace';
+          ctx.textAlign = 'right';
+          ctx.fillText(item.meta.slice(0, 42), x + tileW - 12, y + headerH / 2 + 1);
+        }
+
+        // Body
+        if (item.b64) {
+          const bytes = Uint8Array.from(atob(item.b64), (c) => c.charCodeAt(0));
+          const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+          ctx.drawImage(bitmap, x, y + headerH, tileW, tileH);
+          bitmap.close?.();
+        } else {
+          ctx.fillStyle = '#111827';
+          ctx.fillRect(x, y + headerH, tileW, tileH);
+          ctx.fillStyle = '#fca5a5';
+          ctx.font = '16px ui-monospace, Consolas, monospace';
+          ctx.textAlign = 'center';
+          ctx.fillText(String(item.error || 'State unavailable').slice(0, 56), x + tileW / 2, y + headerH + tileH / 2);
+        }
+
+        // Crisp border
+        ctx.strokeStyle = item.ok ? '#2b3b57' : '#7f1d1d';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x + 0.5, y + 0.5, tileW - 1, tileH + headerH - 1);
+      }
+
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.86);
+      return { width: W, height: H, b64: dataUrl.slice(dataUrl.indexOf(',') + 1) };
+    }, tiles);
+
+    const sheetAbs = path.join(outDir, 'states-sheet.jpg');
+    const sheetBuf = Buffer.from(sheetData.b64, 'base64');
+    fs.writeFileSync(sheetAbs, sheetBuf);
+
+    const captured = items.filter((x) => x.ok).length;
+    const missing = items.filter((x) => x.missing).map((x) => x.name);
+    const failed = items.filter((x) => !x.ok && !x.missing).map((x) => `${x.name}: ${x.error}`);
+
+    return {
+      ok: failed.length === 0 && errors.length === 0,
+      sheet: relPath(sheetAbs),
+      width: sheetData.width,
+      height: sheetData.height,
+      bytes: sheetBuf.length,
+      captureMs: Date.now() - t0,
+      count: items.length,
+      captured,
+      missing,
+      items,
+      errors: [...failed, ...errors],
+    };
+  } finally {
+    await Promise.race([page.close().catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
+    await Promise.race([context.close().catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
+  }
+}
+
+/**
+ * Run a user-provided bot function across multiple skill levels using fast fixed-step
+ * simulation (`window.__game.step(dt)` + `window.__game.state()`) with rendering & audio disabled.
+ */
+async function runBotSimulation(browser, baseUrl, botBundleCode, botDisplayPath, skills, opts) {
+  const t0 = Date.now();
+  const dt = Number.isFinite(opts.dt) && opts.dt > 0 ? opts.dt : 1 / 60;
+  const maxTime = Number.isFinite(opts.maxTime) && opts.maxTime > 0 ? opts.maxTime : 600;
+  const baseSeed = Number.isFinite(opts.seed) ? opts.seed : 1337;
+
+  const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', (err) => errors.push(String(err)));
+
+  try {
+    await page.addInitScript(SILENT_AUDIO_INIT);
+    await page.addInitScript(HEADLESS_SIM_INIT);
+    await attachOfflineRoute(page, opts.allowNetwork);
+    await page.goto(baseUrl, { waitUntil: 'domcontentloaded', timeout: 25000 });
+    const waitHookMs = opts.waitHookMs ?? 2500;
+    await waitForGameBoot(page, waitHookMs);
+
+    const hookCheck = await page.evaluate(() => ({
+      hasGame: Boolean(window.__game),
+      hasStep: typeof window.__game?.step === 'function',
+      hasReset: typeof window.__game?.go?.play === 'function'
+        || typeof window.__game?.reset === 'function'
+        || typeof window.__game?.newGame === 'function',
+    }));
+
+    if (!hookCheck.hasStep) {
+      return {
+        ok: false,
+        skipped: true,
+        reason: hookCheck.hasGame ? 'window.__game.step() not found' : 'window.__game not found',
+        botFile: botDisplayPath,
+        simMs: Date.now() - t0,
+        dt: +dt.toFixed(6),
+        maxTime,
+        runs: [],
+        errors,
+      };
+    }
+
+    const runs = [];
+    for (let si = 0; si < skills.length; si++) {
+      const skill = skills[si];
+      const level = skills.length > 1 ? +(si / (skills.length - 1)).toFixed(3) : 0.5;
+      const seed = baseSeed + si * 10007;
+
+      if (si > 0 && !hookCheck.hasReset) {
+        await page.reload({ waitUntil: 'domcontentloaded', timeout: 25000 });
+        await waitForGameBoot(page, waitHookMs);
+      }
+
+      const runRes = await page.evaluate(async ({ bundleCode, skill, level, skillIndex, skills, dt, maxTime, seed }) => {
+        // Halt rAF rendering and no-op Canvas/WebGL draw calls during headless simulation
+        window.__OG_SIM_PAUSED_RAF = true;
+        window.__OG_SIM_NO_RENDER = true;
+
+        const g = window.__game;
+        if (typeof g.go?.play === 'function') await g.go.play();
+        else if (typeof g.reset === 'function') await g.reset();
+        else if (typeof g.newGame === 'function') await g.newGame();
+
+        // Evaluate bot bundle in a fresh closure per skill so module-level state resets cleanly
+        let mod;
+        try {
+          mod = new Function(`${bundleCode}\nreturn typeof __OG_BOT_MOD !== "undefined" ? __OG_BOT_MOD : undefined;`)();
+        } catch (err) {
+          return { skill, level, result: 'error', error: `Bot load error: ${err?.message || err}`, time: 0, health: null, money: null, wave: null, steps: 0, waves: [], finalState: null };
+        }
+
+        const botFn = typeof mod === 'function' ? mod
+          : (typeof mod?.default === 'function' ? mod.default
+            : (typeof mod?.play === 'function' ? mod.play
+              : (typeof mod?.step === 'function' ? mod.step
+                : (typeof mod?.bot === 'function' ? mod.bot
+                  : (typeof mod?.default?.play === 'function' ? mod.default.play
+                    : (typeof mod?.default?.step === 'function' ? mod.default.step : null))))));
+
+        if (typeof botFn !== 'function') {
+          return { skill, level, result: 'error', error: 'Bot module must export a function (default, play, or step).', time: 0, health: null, money: null, wave: null, steps: 0, waves: [], finalState: null };
+        }
+
+        // Mulberry32 deterministic PRNG
+        let rng = seed >>> 0;
+        const rand = () => {
+          rng = (rng + 0x6d2b79f5) >>> 0;
+          let z = rng;
+          z = Math.imul(z ^ (z >>> 15), z | 1);
+          z ^= z + Math.imul(z ^ (z >>> 7), z | 61);
+          return ((z ^ (z >>> 14)) >>> 0) / 4294967296;
+        };
+
+        const readState = () => {
+          if (typeof g.state === 'function') {
+            try { return g.state() || {}; } catch { return {}; }
+          }
+          return {};
+        };
+
+        const extractResult = (s) => {
+          if (!s || typeof s !== 'object') return null;
+          if (typeof s.result === 'string' && s.result) {
+            if (/^(win|victory|clear|cleared)$/i.test(s.result)) return 'win';
+            if (/^(lose|loss|defeat|gameover|dead|fail)$/i.test(s.result)) return 'lose';
+          }
+          if (s.won === true || s.win === true) return 'win';
+          if (s.lose === true || s.lost === true) return 'lose';
+          const m = String(s.mode ?? s.phase ?? s.screen ?? '').toLowerCase();
+          if (m === 'win' || m === 'victory') return 'win';
+          if (m === 'lose' || m === 'loss' || m === 'defeat' || m === 'gameover') return 'lose';
+          if ((s.over === true || m === 'results') && s.won === false) return 'lose';
+          return null;
+        };
+
+        const numOrNull = (v) => (typeof v === 'number' && Number.isFinite(v) ? +v.toFixed(1) : null);
+        const getWave = (s) => (s?.wave ?? s?.level ?? s?.stage ?? null);
+        const getHealth = (s) => numOrNull(s?.health ?? s?.hp ?? s?.gate ?? s?.lives ?? s?.shield);
+        const getMoney = (s) => numOrNull(s?.money ?? s?.gold ?? s?.coins ?? s?.cash ?? s?.credits ?? s?.score);
+        const getTime = (s, fallback) => {
+          const v = s?.time ?? s?.t;
+          return typeof v === 'number' && Number.isFinite(v) ? +v.toFixed(1) : +fallback.toFixed(1);
+        };
+
+        let simT = 0;
+        let steps = 0;
+        let tick = 0;
+        let steppedThisCall = 0;
+        const maxSteps = Math.ceil(maxTime / dt) + 5;
+        const waves = [];
+        let lastWave = Symbol('none');
+
+        const recordWave = (s, forceUpdate = false) => {
+          const w = getWave(s);
+          if (w === null || w === undefined) return;
+          const entry = { wave: w, time: getTime(s, simT), health: getHealth(s), money: getMoney(s) };
+          if (w !== lastWave) {
+            lastWave = w;
+            waves.push(entry);
+          } else if (forceUpdate && waves.length > 0) {
+            waves[waves.length - 1] = entry;
+          }
+        };
+
+        const doStep = (sec = dt) => {
+          const dur = Number.isFinite(sec) && sec > 0 ? sec : dt;
+          if (dur > dt * 1.5) {
+            const chunks = Math.max(1, Math.round(dur / dt));
+            const sub = dur / chunks;
+            for (let k = 0; k < chunks; k++) {
+              g.step(sub, { render: false });
+              simT += sub;
+              steps++;
+              steppedThisCall += sub;
+              const s = readState();
+              recordWave(s, false);
+              if (extractResult(s)) break;
+            }
+          } else {
+            g.step(dur, { render: false });
+            simT += dur;
+            steps++;
+            steppedThisCall += dur;
+          }
+        };
+
+        const api = {
+          skill,
+          level,
+          skillIndex,
+          skills,
+          dt,
+          t: 0,
+          tick: 0,
+          seed,
+          rand,
+          step: doStep,
+          state: readState,
+          game: g,
+          go: g.go,
+        };
+
+        let result = null;
+        let curState = readState();
+        recordWave(curState, false);
+
+        try {
+          while (simT < maxTime && steps < maxSteps) {
+            result = extractResult(curState);
+            if (result) break;
+
+            api.t = simT;
+            api.tick = tick;
+            steppedThisCall = 0;
+
+            const ret = botFn(curState, api);
+            const resolved = ret && typeof ret.then === 'function' ? await ret : ret;
+            if (resolved === false || resolved?.done === true) {
+              curState = readState();
+              result = extractResult(curState);
+              break;
+            }
+
+            if (steppedThisCall === 0) {
+              g.step(dt, { render: false });
+              simT += dt;
+              steps++;
+            }
+
+            tick++;
+            curState = readState();
+            recordWave(curState, false);
+            result = extractResult(curState);
+            if (result) break;
+          }
+        } catch (err) {
+          return {
+            skill,
+            level,
+            result: 'error',
+            error: String(err?.message || err),
+            time: getTime(curState, simT),
+            health: getHealth(curState),
+            money: getMoney(curState),
+            wave: getWave(curState),
+            steps,
+            waves,
+            finalState: null,
+          };
+        }
+
+        curState = readState();
+        recordWave(curState, true);
+        if (!result) result = extractResult(curState) || 'timeout';
+
+        let cleanFinal = null;
+        try { cleanFinal = JSON.parse(JSON.stringify(curState)); } catch { cleanFinal = null; }
+
+        return {
+          skill,
+          level,
+          result,
+          time: getTime(curState, simT),
+          health: getHealth(curState),
+          money: getMoney(curState),
+          wave: getWave(curState),
+          steps,
+          waves,
+          finalState: cleanFinal,
+        };
+      }, { bundleCode: botBundleCode, skill, level, skillIndex: si, skills, dt, maxTime, seed });
+
+      runs.push(runRes);
+      if (runRes.error) errors.push(`${skill}: ${runRes.error}`);
+    }
+
+    return {
+      ok: errors.length === 0,
+      skipped: false,
+      botFile: botDisplayPath,
+      simMs: Date.now() - t0,
+      dt: +dt.toFixed(6),
+      maxTime,
+      runs,
+      errors,
+    };
+  } finally {
+    await Promise.race([page.close().catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
+    await Promise.race([context.close().catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
+  }
 }
 
 const PAUSE_WORDS = /(pause|resume|restart|continue|menu|hangar|暂停|继续|重开)/i;
@@ -225,7 +877,9 @@ export async function detectEscapePause(page, opts = {}) {
 }
 
 /**
- * Run a fast (~25-30s) live interactive playtest & visual screenshot capture on any HTML5 game.
+ * Run a fast (<30s) live interactive playtest & visual screenshot capture on any HTML5 game,
+ * optionally capturing a labelled `--states` contact sheet and running fast zero-render `--bot`
+ * multi-skill simulations in parallel after the isolated FPS measurement completes.
  */
 export async function runPlaytest(targetArg, opts = {}) {
   const displayBase = opts.cwd ?? process.cwd();
@@ -234,6 +888,18 @@ export async function runPlaytest(targetArg, opts = {}) {
     : path.relative(displayBase, absPath).replace(/\\/g, '/'));
   const target = resolvePlaytestTarget(targetArg, opts);
   fs.mkdirSync(target.outDir, { recursive: true });
+
+  const statesList = parseCsvList(opts.states);
+  const skillsList = parseCsvList(opts.skills);
+  const skills = skillsList.length > 0 ? skillsList : DEFAULT_SKILLS;
+
+  let botBundleCode = null;
+  let botDisplayPath = null;
+  if (opts.bot !== undefined && opts.bot !== false && opts.bot !== null) {
+    const botAbs = resolveBotPath(opts.bot, displayBase, target.rootDir);
+    botDisplayPath = relPath(botAbs);
+    botBundleCode = await compileBotBundle(botAbs);
+  }
 
   const bundleBytes = fs.statSync(target.htmlPath).size;
   const durationSec = Math.max(2, Math.min(30, Number(opts.duration ?? 4)));
@@ -260,6 +926,10 @@ export async function runPlaytest(targetArg, opts = {}) {
   const shots = {};
 
   try {
+    // =========================================================================
+    // PHASE 1 (ISOLATED): Core interactive playtest + FPS + Escape pause.
+    // Runs completely alone with zero concurrent CPU/GPU work so FPS stays rock-solid.
+    // =========================================================================
     const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
     const page = await context.newPage();
 
@@ -283,16 +953,7 @@ export async function runPlaytest(targetArg, opts = {}) {
     });
     page.on('pageerror', (err) => pageErrors.push(String(err)));
 
-    await page.route('**/*', (route) => {
-      const url = route.request().url();
-      if (url.startsWith('http://127.0.0.1') || url.startsWith('data:') || url.startsWith('blob:')) {
-        route.continue();
-      } else {
-        externalRequests.push(url);
-        if (allowNetwork) route.continue();
-        else route.abort();
-      }
-    });
+    await attachOfflineRoute(page, allowNetwork, externalRequests);
 
     const t0 = Date.now();
     await page.goto(baseUrl, { waitUntil: 'domcontentloaded', timeout: 25000 });
@@ -362,7 +1023,7 @@ export async function runPlaytest(targetArg, opts = {}) {
       await p2.waitForTimeout(1200);
       const langShot = path.join(target.outDir, '02-title-lang2.png');
       await p2.screenshot({ path: langShot });
-      shots.titleLang2 = toRelPath(langShot);
+      shots.titleLang2 = relPath(langShot);
       const t2 = await p2.evaluate(() => (document.body.innerText || '').trim());
       langToggle.found = true;
       langToggle.switched = t2 !== titleTextEn;
@@ -400,7 +1061,7 @@ export async function runPlaytest(targetArg, opts = {}) {
       }
     }
 
-    // 4. Measure real FPS & drive live keyboard + mouse input
+    // 4. Measure real FPS & drive live keyboard + mouse input (ISOLATED)
     await page.evaluate(() => {
       window.__OG_FRAMES = [];
       window.__OG_REC = true;
@@ -466,7 +1127,38 @@ export async function runPlaytest(targetArg, opts = {}) {
     const runtimeState = await page.evaluate(() => ({
       audio: (window.__OG_AUDIO || []).map((a) => ({ state: a.state, sampleRate: a.sampleRate })),
       storageKeys: Object.keys(localStorage),
+      hasGameHook: Boolean(window.__game),
     }));
+
+    await Promise.race([page.close().catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
+    await Promise.race([context.close().catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
+
+    // =========================================================================
+    // PHASE 2 (PARALLEL): Independent states contact sheet + headless bot sim.
+    // Reuses the same browser & local HTTP server with zero impact on Phase 1 FPS.
+    // =========================================================================
+    let statesResult;
+    let botResult;
+    if (statesList.length > 0 || botBundleCode) {
+      const waitHookMs = runtimeState.hasGameHook ? 4000 : 300;
+      const [sRes, bRes] = await Promise.all([
+        statesList.length > 0
+          ? captureStatesSheet(browser, baseUrl, statesList, target.outDir, relPath, allowNetwork, waitHookMs)
+          : Promise.resolve(undefined),
+        botBundleCode
+          ? runBotSimulation(browser, baseUrl, botBundleCode, botDisplayPath, skills, {
+              dt: opts.botDt ? Number(opts.botDt) : undefined,
+              maxTime: opts.botMaxTime ? Number(opts.botMaxTime) : undefined,
+              seed: opts.seed ? Number(opts.seed) : undefined,
+              allowNetwork,
+              waitHookMs,
+            })
+          : Promise.resolve(undefined),
+      ]);
+      statesResult = sRes;
+      botResult = bRes;
+      if (statesResult?.sheet) shots.statesSheet = statesResult.sheet;
+    }
 
     const warnings = [];
     const failures = [];
@@ -478,9 +1170,10 @@ export async function runPlaytest(targetArg, opts = {}) {
     if (!escapePaused) warnings.push('Escape did not pause: no new pause text, and the picture did not freeze and resume.');
     if (!langToggle.cleanReturnToPrimary) warnings.push(`Live language toggle leaked non-primary text in HUD: ${langToggle.leakedNonAsciiOnReturn.join(', ')}`);
     if (runtimeState.audio.length === 0) warnings.push('No WebAudio AudioContext detected during playtest.');
-
-    await Promise.race([page.close().catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
-    await Promise.race([context.close().catch(() => {}), new Promise((r) => setTimeout(r, 1500))]);
+    if (statesResult?.missing?.length) warnings.push(`Missing state hook(s): ${statesResult.missing.join(', ')}`);
+    if (statesResult?.errors?.length) warnings.push(`State capture error(s): ${statesResult.errors[0]}`);
+    if (botResult?.skipped) warnings.push(`Bot skipped: ${botResult.reason}`);
+    if (botResult?.errors?.length) warnings.push(`Bot error(s): ${botResult.errors[0]}`);
 
     return {
       ok: failures.length === 0,
@@ -498,6 +1191,8 @@ export async function runPlaytest(targetArg, opts = {}) {
       pauseDetectedBy: pause.by,
       langToggle,
       shots,
+      ...(statesResult ? { states: statesResult } : {}),
+      ...(botResult ? { bot: botResult } : {}),
       warnings,
       failures,
     };
@@ -508,46 +1203,67 @@ export async function runPlaytest(targetArg, opts = {}) {
   }
 }
 
+function formatBotLines(bot) {
+  if (!bot) return [];
+  if (bot.skipped) return [`  Bot: skipped (${bot.reason})`];
+  const simSec = (bot.simMs / 1000).toFixed(1);
+  const lines = [
+    `  Bot (${bot.runs.length} skill(s), ${simSec}s sim, ${bot.botFile}):`,
+    `    ${'skill'.padEnd(9)} ${'result'.padEnd(7)} ${'time'.padStart(5)} ${'hp'.padStart(4)} ${'money'.padStart(6)}  waves (w:hp/$)`,
+  ];
+  for (const r of bot.runs) {
+    const sk = String(r.skill).slice(0, 9).padEnd(9);
+    const res = String(r.result).slice(0, 7).padEnd(7);
+    const tm = `${Math.round(r.time ?? 0)}s`.padStart(5);
+    const hp = (r.health === null || r.health === undefined ? '-' : String(Math.round(r.health))).padStart(4);
+    const mn = (r.money === null || r.money === undefined ? '-' : String(Math.round(r.money))).padStart(6);
+    const wList = (r.waves || []).slice(0, 12).map((w) => {
+      const wh = w.health === null || w.health === undefined ? '-' : Math.round(w.health);
+      const wm = w.money === null || w.money === undefined ? '-' : Math.round(w.money);
+      return `${w.wave}:${wh}/${wm}`;
+    });
+    if ((r.waves || []).length > 12) wList.push('...');
+    lines.push(`    ${sk} ${res} ${tm} ${hp} ${mn}  ${wList.join(' ') || '-'}`);
+  }
+  return lines;
+}
+
 const HELP_TEXT = [
   'OpenGames playtest verifier (tools/playtest.mjs)',
-  'Runs any offline HTML5 game in headless Chrome/Edge at 1280x720 over 127.0.0.1.',
+  'Headless Chrome/Edge at 1280x720 over 127.0.0.1. Pack JS files with tools/pack.mjs.',
   '',
   'Usage:',
   '  node tools/playtest.mjs <html-file | game-dir | slug> [options]',
   '',
-  'Target:',
-  '  <html-file>   HTML file path (serves its folder).',
-  '  <game-dir>    Folder with dist/index.html or index.html.',
-  '  <slug>        Folder under games/<slug>/ (case-insensitive).',
+  'Target: <html-file>, <game-dir> (dist/index.html or index.html), or <slug> (games/<slug>/).',
   '',
   'Options:',
-  '  --out <dir>      Screenshot dir (default: <game-dir>/.shots/playtest)',
+  '  --out <dir>      Output dir (default: games/<slug>/.shots/playtest)',
   '  --duration <n>   Active input sec, 2-30 (default: 6)',
   '  --lang2 <code>   Fallback ?lang=<code> if no on-screen lang toggle exists',
+  '  --states <list>  States via window.__game.go[name]() -> states-sheet.jpg',
+  '  --bot <file>     JS fn play(state, api) for fast zero-render fixed-step sim',
+  '  --skills <list>  Skill levels for --bot (default: novice,normal,skilled)',
+  '  --bot-max-time   Max simulated game sec per skill (default: 600)',
   '  --allow-network  Allow external HTTP requests (default: block & fail)',
-  '  --json           Emit pure JSON to stdout (text summary otherwise)',
+  '  --json           Emit pure JSON to stdout (<25-line text summary otherwise)',
   '  -h, --help       Show this help and exit 0',
   '',
-  'Pass/Fail (exit 1 on failure):',
-  '  Fail: console error, pageerror, external request (unless --allow-network;',
-  '  127.0.0.1/data:/blob: ok), <canvas> < 320x200, or mean FPS < 25.',
-  '  Warn (exit 0): Escape did not pause (DOM text or canvas freeze/overlay',
-  '  on double Escape), leaked CJK HUD text on lang return, or no AudioContext.',
+  'Optional hook (works identically without it):',
+  '  window.__game = { step(dt), state(), go: { title(), play(), boss(), win(), lose() } }',
   '',
-  'Screenshots (--out, default games/<slug>/.shots/playtest/):',
-  '  01-title.png, 02-title-lang2.png (if lang toggle/--lang2),',
-  '  03-play-start.png (Play/Start click or Enter/Space),',
-  '  04-play-active.png (WASD+Space+Shift+E+mouse), 05-pause.png (Escape).',
+  'Pass/Fail (exit 1 on fail):',
+  '  Fail: console/page error, external req (unless --allow-network), <canvas> <320x200, FPS <25.',
+  '  Warn: Escape pause failed, leaked CJK HUD text, no AudioContext, missing hook.',
   '',
-  'JSON (--json):',
-  '  { ok, target, bundleMB, bootMs, canvas:{width,height,rectW,rectH},',
-  '    fps:{frames,meanFps,meanMs,p95Ms,droppedPct}, consoleErrors, pageErrors,',
-  '    externalRequests, audioContexts:[{state,sampleRate}], localStorageKeys,',
-  '    escapePaused, pauseDetectedBy, langToggle:{found,switched,',
-  '    cleanReturnToPrimary,leakedNonAsciiOnReturn}, shots, warnings, failures }',
-  '  Error: { ok:false, error:{ code, message, suggestedFix, ...above } }',
+  'Shots: 01-title.png, 02-title-lang2.png, 03-play-start.png, 04-play-active.png,',
+  '  05-pause.png, states-sheet.jpg (--states).',
   '',
-  'Env: CHROME_BIN or PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH overrides browser.',
+  'JSON: { ok, target, bundleMB, bootMs, canvas, fps, consoleErrors, pageErrors,',
+  '  externalRequests, audioContexts, localStorageKeys, escapePaused, pauseDetectedBy,',
+  '  langToggle, shots, states?, bot?, warnings, failures }',
+  '',
+  'Env: CHROME_BIN or PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH.',
   'Exports: findBrowserExecutable, runPlaytest, detectEscapePause, resolvePlaytestTarget.',
   '',
 ].join('\n');
@@ -566,18 +1282,39 @@ async function main() {
       duration: args.duration ? Number(args.duration) : 6,
       lang2: typeof args.lang2 === 'string' ? args.lang2 : undefined,
       allowNetwork: Boolean(args['allow-network']),
+      states: typeof args.states === 'string' ? args.states : undefined,
+      bot: typeof args.bot === 'string' ? args.bot : (args.bot === true ? '' : undefined),
+      skills: typeof args.skills === 'string' ? args.skills : undefined,
+      botMaxTime: args['bot-max-time'] ? Number(args['bot-max-time']) : undefined,
+      botDt: args['bot-dt'] ? Number(args['bot-dt']) : undefined,
+      seed: args.seed ? Number(args.seed) : undefined,
     });
     if (!res.ok) {
       failResult('PLAYTEST_FAILED', res.failures.join(' | '), 'Fix runtime errors and re-run tools/playtest.mjs.', res, isJson);
     }
-    emitResult(res, isJson, (d) => [
-      `[playtest] PASS ${d.target} (${d.bundleMB} MB, boot ${d.bootMs}ms, ${d.fps.meanFps} FPS, 0 errors, 0 ext reqs)`,
-      `  Audio: ${d.audioContexts.length} ctx (${d.audioContexts.map((a) => a.state).join(',') || 'none'}) | Escape pause: ${d.escapePaused} | Save keys: ${d.localStorageKeys.join(', ') || 'none'}`,
-      `  Screenshots: ${Object.values(d.shots).join(', ')}`,
-      ...(d.warnings.length ? [`  Warnings: ${d.warnings.join(' | ')}`] : []),
-    ].join('\n'));
+    emitResult(res, isJson, (d) => {
+      const baseShots = Object.entries(d.shots)
+        .filter(([k]) => k !== 'statesSheet')
+        .map(([, v]) => v);
+      const lines = [
+        `[playtest] PASS ${d.target} (${d.bundleMB} MB, boot ${d.bootMs}ms, ${d.fps.meanFps} FPS, 0 errors, 0 ext reqs)`,
+        `  Audio: ${d.audioContexts.length} ctx (${d.audioContexts.map((a) => a.state).join(',') || 'none'}) | Escape pause: ${d.escapePaused} | Save keys: ${d.localStorageKeys.join(', ') || 'none'}`,
+        `  Screenshots: ${baseShots.join(', ')}`,
+      ];
+      if (d.states) {
+        const names = d.states.items.map((x) => (x.ok ? x.name : `${x.name}!`)).join(', ');
+        lines.push(`  States (${d.states.captured}/${d.states.count}, ${(d.states.captureMs / 1000).toFixed(1)}s): ${d.states.sheet} [${names}]`);
+      }
+      if (d.bot) {
+        lines.push(...formatBotLines(d.bot));
+      }
+      if (d.warnings.length) {
+        lines.push(`  Warnings: ${d.warnings.join(' | ')}`);
+      }
+      return lines.join('\n');
+    });
   } catch (err) {
-    failResult(err?.code || 'PLAYTEST_ERROR', err?.message || String(err), '', {}, isJson);
+    failResult(err?.code || 'PLAYTEST_ERROR', err?.message || String(err), err?.suggestedFix || '', {}, isJson);
   }
 }
 

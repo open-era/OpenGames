@@ -17,7 +17,6 @@ const BOOL_FLAGS = new Set([
   'all',
   'dev',
   'split',
-  'bot',
   'fuzz',
   'god',
   'thumb',
