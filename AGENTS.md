@@ -50,7 +50,7 @@ CC0 art, animated characters, models, sounds and music that arrive ready to draw
 curl -sS --retry 3 --retry-all-errors "https://openvfx.ai/api/assets/search?format=code&view=side&same_style=1&q=goblin+enemy&q=archer+tower&q=bow+shot+sound&q=battle+music"
 ```
 
-`view` is `side`, `top-down`, `isometric`, `front` or `3d`. The reply has one script address (`format=js`: pictures, animations, audio and a tiny `Assets` runtime) and one ready line per item. To see the picks, repeat the search with `format=preview` (a labelled PNG); to swap one, change its ID in the script address. Save the script and inline it:
+`view` is `side`, `top-down`, `isometric`, `front` or `3d`. The reply has one script address (`format=js`: pictures, animations, audio and a tiny `Assets` runtime) and one ready line per item. Look at the picks and alternatives with the `Preview` address in the reply (one labelled PNG); to swap one, change its ID in the script address. Add `char=60` (your character height in pixels) to size everything. Save the script and inline it:
 
 ```sh
 curl -fsSL --retry 3 --retry-all-errors "<script address>" -o games/<slug>/assets.js
