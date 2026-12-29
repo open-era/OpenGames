@@ -4,28 +4,28 @@ If the request names a game or says `[AUTO]`, start now without asking questions
 
 ## Build & Check
 
-Any 2D/3D genre (WebGL2, Canvas2D, Three.js) in `games/<slug>/`; ship one offline `games/<slug>/dist/index.html` (zero network requests). Write this hook **with the game from the start**:
+Any 2D/3D genre (WebGL2, Canvas2D, Three.js) in `games/<slug>/`; ship one offline `dist/index.html` (0 network reqs). Add this hook **from the start**:
 
 ```js
 window.__game = { step(dt){}, state(){ return { wave, hp, money, over }; }, go: { title(){}, play(){}, boss(){}, win(){}, lose(){} } };
 ```
 
-Pack (`assets.js`, `vfx.js`, `game.js` -> `dist/index.html`) and verify (**replaces custom build, screenshot, and bot scripts**):
+Pack (`assets.js`, `vfx.js`, `game.js` -> `dist/index.html`) and check (**replaces custom build/shot/bot scripts**):
 
 ```sh
 node tools/pack.mjs games/<slug>
-node tools/playtest.mjs games/<slug>/dist/index.html --states title,play,boss,win,lose --bot games/<slug>/bot.js --json
+node tools/playtest.mjs games/<slug>/dist/index.html --states title,play,click:640x360,key:Space,shot:spell,win,lose --bot games/<slug>/bot.js --json
 ```
 
-Needs `npm install` + Chrome/Edge (`--help` lists flags/fields; skip source). Inspect `games/<slug>/.shots/playtest/` and fix defects in one pass. `games/<slug>/bot.js`:
+Needs `npm install` + Chrome/Edge (`--help`). `--states`: any `go.<name>`, `click:XxY`, `key:K`, `wait:S`, `shot:L` on one sheet. `--bot` runs each skill by cadence & delay (warns if alike). Inspect `.shots/playtest/`. `bot.js` (no random):
 
 ```js
-export default (s, { skill, rand, game }) => { if (!s.over && rand() < (skill === 'skilled' ? 0.9 : 0.4)) game.act?.(s); };
+export default (s, { game }) => { if (!s.over) game.act?.(s); };
 ```
 
 ## Craft
 
-- Frame action at 1280x720 (separate player, threats, and goals from background by light/color) and telegraph attacks.
+- Frame at 1280x720 (separate player, threats, goals from background by light/color) and telegraph attacks.
 - Escape pauses/resumes; add sound toggle; save best score in `localStorage`. In 3D, set `scene.environment` (metal not black) and add screen-edge markers for off-screen threats/objectives.
 
 ## 3D models (optional)

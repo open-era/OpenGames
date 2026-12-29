@@ -8,7 +8,16 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import { parseArgs } from './lib/cli.mjs';
-import { buildHookHint, detectEscapePause, findBrowserExecutable, resolvePlaytestTarget, runPlaytest } from './playtest.mjs';
+import {
+  buildHookHint,
+  checkBotSkillsAlike,
+  detectEscapePause,
+  findBrowserExecutable,
+  parseStateSteps,
+  resolvePlaytestTarget,
+  resolveSkillProfile,
+  runPlaytest,
+} from './playtest.mjs';
 
 const PLAYTEST_CLI = fileURLToPath(new URL('./playtest.mjs', import.meta.url));
 
@@ -479,4 +488,342 @@ test('playtest CLI prints exact copyable window.__game = { ... } hint when windo
     parsed.hookHint,
     'window.__game = { step(dt) { ... }, state() { return { wave, hp, money, over }; }, go: { title() {}, play() {}, boss() {}, win() {}, lose() {} } };',
   );
+});
+
+// =============================================================================
+// RC5 Job 3: Fixed decision rate (rateHz), reaction delay, and all-skills-alike warning
+// =============================================================================
+
+test('resolveSkillProfile returns distinct cadence/delay for presets, aliases, and custom skills', () => {
+  const skills = ['novice', 'normal', 'skilled'];
+  const nov = resolveSkillProfile('novice', 0, skills);
+  const nor = resolveSkillProfile('normal', 1, skills);
+  const skl = resolveSkillProfile('skilled', 2, skills);
+
+  assert.ok(nov.rateHz > 0 && nov.rateHz < nor.rateHz && nor.rateHz < skl.rateHz, `expected monotonic rateHz: ${JSON.stringify([nov, nor, skl])}`);
+  assert.ok(nov.delay > nor.delay && nor.delay > skl.delay && skl.delay > 0, `expected monotonic delay: ${JSON.stringify([nov, nor, skl])}`);
+  assert.ok(nov.rateHz <= 0.6 && nov.delay >= 1.0, `novice should be slow with >=1s reaction delay: ${JSON.stringify(nov)}`);
+  assert.ok(skl.rateHz >= 4.0 && skl.delay <= 0.2, `skilled should be fast with <=0.2s reaction delay: ${JSON.stringify(skl)}`);
+
+  // Aliases
+  assert.deepEqual(resolveSkillProfile('weak', 0, ['weak', 'medium', 'strong']), nov);
+  assert.deepEqual(resolveSkillProfile('medium', 1, ['weak', 'medium', 'strong']), nor);
+  assert.deepEqual(resolveSkillProfile('strong', 2, ['weak', 'medium', 'strong']), skl);
+
+  // Custom names interpolate monotonically by index
+  const c0 = resolveSkillProfile('tierA', 0, ['tierA', 'tierB', 'tierC']);
+  const c1 = resolveSkillProfile('tierB', 1, ['tierA', 'tierB', 'tierC']);
+  const c2 = resolveSkillProfile('tierC', 2, ['tierA', 'tierB', 'tierC']);
+  assert.ok(c0.rateHz < c1.rateHz && c1.rateHz < c2.rateHz);
+  assert.ok(c0.delay > c1.delay && c1.delay > c2.delay);
+});
+
+test('checkBotSkillsAlike flags identical/near-identical outcomes and stays silent when skills diverge', () => {
+  // Identical wins -> WARN
+  const alikeWin = checkBotSkillsAlike([
+    { skill: 'novice', result: 'win', time: 204, health: 20, wave: 9, finalState: { score: 1200 } },
+    { skill: 'normal', result: 'win', time: 202, health: 20, wave: 9, finalState: { score: 1210 } },
+    { skill: 'skilled', result: 'win', time: 200, health: 20, wave: 9, finalState: { score: 1220 } },
+  ]);
+  assert.match(alikeWin, /all skills ended alike/i);
+
+  // Identical timeouts -> WARN
+  const alikeTimeout = checkBotSkillsAlike([
+    { skill: 'novice', result: 'timeout', time: 600, health: 20, wave: 1 },
+    { skill: 'skilled', result: 'timeout', time: 600, health: 20, wave: 1 },
+  ]);
+  assert.match(alikeTimeout, /all skills ended alike/i);
+
+  // Different results -> null
+  assert.equal(checkBotSkillsAlike([
+    { skill: 'novice', result: 'lose', time: 180, health: 0, wave: 5 },
+    { skill: 'skilled', result: 'win', time: 250, health: 20, wave: 9 },
+  ]), null);
+
+  // Same result but meaningful time spread (>=10%) -> null
+  assert.equal(checkBotSkillsAlike([
+    { skill: 'novice', result: 'lose', time: 120, health: 0, wave: 4 },
+    { skill: 'skilled', result: 'lose', time: 240, health: 0, wave: 4 },
+  ]), null);
+
+  // Same result & time, meaningful HP spread -> null
+  assert.equal(checkBotSkillsAlike([
+    { skill: 'novice', result: 'win', time: 205, health: 6, wave: 9 },
+    { skill: 'skilled', result: 'win', time: 200, health: 20, wave: 9 },
+  ]), null);
+
+  // Single skill -> null
+  assert.equal(checkBotSkillsAlike([
+    { skill: 'normal', result: 'win', time: 200, health: 20, wave: 9 },
+  ]), null);
+});
+
+// Reaction game where hazards telegraph for 0.75s every 3s: a single deterministic skill-agnostic bot
+// dodges using delayed `state.hazard`, so cadence + reaction delay naturally separate novice/normal/skilled.
+const reactionGameHtml = () => `<!doctype html>
+<body style="margin:0;background:#091020"><canvas id="c" width="1280" height="720"></canvas><script>
+const g = document.getElementById('c').getContext('2d');
+let mode = 'play', paused = false, t = 0, hp = 5, wave = 1, score = 0;
+let hazard = null, nextHazardAt = 2.0, playerLane = 0;
+let dodges = 0, hits = 0;
+function reset() {
+  mode = 'play'; paused = false; t = 0; hp = 5; wave = 1; score = 0;
+  hazard = null; nextHazardAt = 2.0; playerLane = 0; dodges = 0; hits = 0;
+}
+function simStep(dt) {
+  if (mode !== 'play' || paused) return;
+  t += dt;
+  wave = Math.min(4, 1 + Math.floor(t / 7));
+  if (!hazard && t >= nextHazardAt) {
+    hazard = { lane: playerLane, strikeAt: t + 0.75, warnedAt: t };
+  }
+  if (hazard && t >= hazard.strikeAt) {
+    if (playerLane === hazard.lane) { hp = Math.max(0, hp - 1); hits++; }
+    else { dodges++; score += 100; }
+    hazard = null;
+    nextHazardAt = t + 2.2;
+    if (hp <= 0) mode = 'lose';
+  }
+  if (mode === 'play' && t >= 26) mode = 'win';
+}
+addEventListener('keydown', (e) => { if (e.code === 'Escape') paused = !paused; });
+let ax = 0;
+(function loop() {
+  if (!paused) ax = (ax + 5) % 900;
+  g.fillStyle = '#13203b'; g.fillRect(0, 0, 1280, 720);
+  g.fillStyle = '#ffd166'; g.fillRect(100 + ax, 320, 80, 80);
+  if (paused) { g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(0, 0, 1280, 720); g.fillStyle = '#fff'; g.font = 'bold 54px sans-serif'; g.fillText('PAUSED', 500, 360); }
+  requestAnimationFrame(loop);
+})();
+window.__game = {
+  step(dt) { simStep(dt); },
+  moveLane(l) { playerLane = l; },
+  state() {
+    return {
+      mode, wave, time: +t.toFixed(3), health: hp, money: score, score,
+      playerLane,
+      hazard: hazard ? { lane: hazard.lane, warnedAt: +hazard.warnedAt.toFixed(3) } : null,
+      dodges, hits,
+      result: mode === 'win' || mode === 'lose' ? mode : null,
+    };
+  },
+  go: {
+    title() { mode = 'title'; paused = false; },
+    play() { reset(); },
+  },
+};
+</script></body>`;
+
+test('runPlaytest --bot calls player at fixed rateHz with delayed state and emits botWarning when skills end alike', { skip: !executablePath }, async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'og-playtest-rc5-job3-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const htmlPath = path.join(dir, 'index.html');
+  fs.writeFileSync(htmlPath, reactionGameHtml(), 'utf8');
+
+  // 1) Skill-agnostic deterministic reaction bot (NO skill/level check, NO rand()!)
+  const reactionBotPath = path.join(dir, 'bot-react.mjs');
+  fs.writeFileSync(reactionBotPath, `
+let calls = 0;
+let lagSum = 0;
+let lagSamples = 0;
+export default function play(s, api) {
+  calls++;
+  if (api.t > api.delay + 0.2 && typeof s.time === 'number') {
+    lagSum += (api.t - s.time);
+    lagSamples++;
+  }
+  api.game.__lastBotMeta = {
+    calls,
+    rateHz: api.rateHz,
+    delay: api.delay,
+    decisionDt: api.decisionDt,
+    hasRng: typeof api.rng === 'function',
+    avgLag: lagSamples > 0 ? +(lagSum / lagSamples).toFixed(3) : 0,
+  };
+  if (s.hazard && s.hazard.lane === s.playerLane) {
+    api.game.moveLane(1 - s.hazard.lane);
+  }
+}
+`, 'utf8');
+
+  const res = await runPlaytest(htmlPath, {
+    cwd: dir,
+    duration: 2,
+    bot: reactionBotPath,
+  });
+  assert.equal(res.ok, true, res.failures.join(' | '));
+  assert.equal(res.bot.runs.length, 3);
+  const [nov, nor, skl] = res.bot.runs;
+
+  // Verify fixed decision cadence per game second
+  assert.ok(nov.rateHz < nor.rateHz && nor.rateHz < skl.rateHz);
+  assert.ok(nov.delay > nor.delay && nor.delay > skl.delay);
+  assert.ok(Math.abs(nov.decisions - Math.floor(nov.time * nov.rateHz)) <= 2, `novice decisions=${nov.decisions} vs time*rateHz=${nov.time * nov.rateHz}`);
+  assert.ok(Math.abs(skl.decisions - Math.floor(skl.time * skl.rateHz)) <= 2, `skilled decisions=${skl.decisions} vs time*rateHz=${skl.time * skl.rateHz}`);
+
+  // Verify reaction delay actually separates outcomes on the SAME skill-agnostic bot!
+  assert.equal(nov.result, 'lose', `novice should lose due to 1.2s delay + slow cadence, got ${JSON.stringify(nov)}`);
+  assert.equal(skl.result, 'win', `skilled should win due to 0.12s delay + fast cadence, got ${JSON.stringify(skl)}`);
+  assert.ok(skl.health > nov.health, `skilled hp (${skl.health}) should exceed novice hp (${nov.health})`);
+  assert.ok(!res.botWarning, `expected no botWarning when skills clearly diverge, got: ${res.botWarning}`);
+
+  // 2) All-skills-alike bot triggers WARN in BOTH compact stdout and --json (botWarning)
+  const noopBotPath = path.join(dir, 'bot-noop.mjs');
+  fs.writeFileSync(noopBotPath, 'export default function play() {}', 'utf8');
+
+  const textProc = spawnSync(
+    process.execPath,
+    [PLAYTEST_CLI, 'index.html', '--bot', 'bot-noop.mjs', '--duration', '2'],
+    { cwd: dir, encoding: 'utf8', timeout: 45000 },
+  );
+  assert.equal(textProc.status, 0, `stderr=${textProc.stderr}\nstdout=${textProc.stdout}`);
+  assert.ok(textProc.stdout.trim().split(/\r?\n/).length < 25, `too many stdout lines:\n${textProc.stdout}`);
+  assert.match(textProc.stdout, /WARN:\s*all skills ended alike/i, `expected WARN in stdout:\n${textProc.stdout}`);
+
+  const jsonProc = spawnSync(
+    process.execPath,
+    [PLAYTEST_CLI, 'index.html', '--bot', 'bot-noop.mjs', '--duration', '2', '--json'],
+    { cwd: dir, encoding: 'utf8', timeout: 45000 },
+  );
+  assert.equal(jsonProc.status, 0, `stderr=${jsonProc.stderr}\nstdout=${jsonProc.stdout}`);
+  const parsed = JSON.parse(jsonProc.stdout);
+  assert.match(parsed.botWarning || '', /all skills ended alike/i, `expected botWarning in JSON:\n${jsonProc.stdout}`);
+});
+
+// =============================================================================
+// RC5 Job 4: Arbitrary go names + clicks/keys/waits between shots on ONE sheet
+// =============================================================================
+
+test('parseStateSteps parses arbitrary go names, click/rclick/move/key/wait/step, shot:, and label=combo syntax', () => {
+  const plain = parseStateSteps('title,shop,spell,upgrade,wave3');
+  assert.deepEqual(plain.map((s) => [s.type, s.name]), [
+    ['go', 'title'],
+    ['go', 'shop'],
+    ['go', 'spell'],
+    ['go', 'upgrade'],
+    ['go', 'wave3'],
+  ]);
+
+  const seq = parseStateSteps('play,click:560x442,wait:0.3,shot:menu,move:820x360,key:Space,wait:200ms,shot:spell,rclick:700:500,step:2,shot:after');
+  assert.deepEqual(seq, [
+    { type: 'go', name: 'play', capture: true },
+    { type: 'click', x: 560, y: 442, button: 'left', raw: 'click:560x442' },
+    { type: 'wait', ms: 300, raw: 'wait:0.3' },
+    { type: 'shot', name: 'menu' },
+    { type: 'move', x: 820, y: 360, raw: 'move:820x360' },
+    { type: 'key', key: 'Space', raw: 'key:Space' },
+    { type: 'wait', ms: 200, raw: 'wait:200ms' },
+    { type: 'shot', name: 'spell' },
+    { type: 'click', x: 700, y: 500, button: 'right', raw: 'rclick:700:500' },
+    { type: 'step', sec: 2, raw: 'step:2' },
+    { type: 'shot', name: 'after' },
+  ]);
+
+  const combo = parseStateSteps('title,menu=play+click:560x442+wait:0.2,pause=key:esc');
+  assert.deepEqual(combo, [
+    { type: 'go', name: 'title', capture: true },
+    { type: 'go', name: 'play', capture: false },
+    { type: 'click', x: 560, y: 442, button: 'left', raw: 'click:560x442' },
+    { type: 'wait', ms: 200, raw: 'wait:0.2' },
+    { type: 'shot', name: 'menu' },
+    { type: 'key', key: 'Escape', raw: 'key:esc' },
+    { type: 'shot', name: 'pause' },
+  ]);
+
+  // Trailing uncaptured action auto-captures a shot so it isn't silently dropped
+  const trailing = parseStateSteps('play,key:Escape');
+  assert.deepEqual(trailing, [
+    { type: 'go', name: 'play', capture: true },
+    { type: 'key', key: 'Escape', raw: 'key:Escape' },
+    { type: 'shot', name: 'key:Escape' },
+  ]);
+});
+
+const interactiveMomentsHtml = () => `<!doctype html>
+<body style="margin:0;background:#091020"><canvas id="c" width="1280" height="720"></canvas><script>
+const cv = document.getElementById('c');
+const g = cv.getContext('2d');
+let mode = 'title', paused = false, menuOpen = false, spellCast = false, spellAt = null, mouse = { x: 640, y: 360 };
+let ax = 0;
+function toCanvas(e) {
+  const r = cv.getBoundingClientRect();
+  return { x: Math.round((e.clientX - r.left) * cv.width / r.width), y: Math.round((e.clientY - r.top) * cv.height / r.height) };
+}
+cv.addEventListener('mousemove', (e) => { mouse = toCanvas(e); });
+cv.addEventListener('mousedown', (e) => {
+  mouse = toCanvas(e);
+  if (mode === 'play' && !paused && Math.hypot(mouse.x - 560, mouse.y - 440) < 70) {
+    menuOpen = !menuOpen;
+  }
+});
+addEventListener('keydown', (e) => {
+  if (mode === 'title' && (e.code === 'Enter' || e.code === 'Space')) { mode = 'play'; return; }
+  if (e.code === 'Escape') { paused = !paused; return; }
+  if (mode === 'play' && !paused && e.code === 'Space') { spellCast = true; spellAt = { ...mouse }; }
+});
+const bg = { title: '#1b2a4a', shop: '#3d2c1e', play: '#1e3f20', wave3: '#2e1f47' };
+(function loop() {
+  if (!paused) ax = (ax + 5) % 900;
+  g.fillStyle = bg[mode] || '#222'; g.fillRect(0, 0, 1280, 720);
+  g.fillStyle = '#ffd166'; g.fillRect(100 + ax, 560, 60, 60);
+  // Clickable tower pad at (560, 440)
+  g.fillStyle = '#5eead4'; g.fillRect(520, 400, 80, 80);
+  if (menuOpen) { g.fillStyle = '#f59e0b'; g.fillRect(420, 220, 360, 150); g.fillStyle = '#111'; g.font = 'bold 34px sans-serif'; g.fillText('UPGRADE MENU', 460, 305); }
+  if (spellCast && spellAt) { g.fillStyle = '#ef4444'; g.beginPath(); g.arc(spellAt.x, spellAt.y, 75, 0, Math.PI * 2); g.fill(); }
+  g.fillStyle = '#fff'; g.font = 'bold 48px sans-serif'; g.fillText(mode.toUpperCase(), 60, 90);
+  if (paused) { g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(0, 0, 1280, 720); g.fillStyle = '#fff'; g.fillText('PAUSED', 500, 360); }
+  requestAnimationFrame(loop);
+})();
+window.__game = {
+  step() {},
+  state() { return { mode, paused, menuOpen, spellCast, spellAt, wave: mode === 'wave3' ? 3 : 1, hp: 20, money: 250 }; },
+  go: {
+    title() { mode = 'title'; paused = false; menuOpen = false; spellCast = false; },
+    shop() { mode = 'shop'; paused = false; menuOpen = false; spellCast = false; },
+    play() { mode = 'play'; paused = false; menuOpen = false; spellCast = false; },
+    wave3() { mode = 'wave3'; paused = false; menuOpen = false; spellCast = false; },
+  },
+};
+</script></body>`;
+
+test('runPlaytest --states captures arbitrary go names plus clicks, moves, keys, and combos on ONE contact sheet', { skip: !executablePath }, async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'og-playtest-rc5-job4-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const htmlPath = path.join(dir, 'index.html');
+  fs.writeFileSync(htmlPath, interactiveMomentsHtml(), 'utf8');
+
+  const statesExpr = 'title,shop,play,click:560x440,wait:0.1,shot:upgrade,move:820x360,key:Space,wait:0.1,shot:spell,wave3,pause=key:Escape+wait:0.1';
+  const res = await runPlaytest(htmlPath, {
+    cwd: dir,
+    duration: 2,
+    states: statesExpr,
+  });
+  assert.equal(res.ok, true, res.failures.join(' | '));
+  assert.equal(res.states.count, 7);
+  assert.equal(res.states.captured, 7);
+  assert.deepEqual(res.states.missing, []);
+  assert.deepEqual(res.states.items.map((x) => x.name), ['title', 'shop', 'play', 'upgrade', 'spell', 'wave3', 'pause']);
+  assert.equal(res.states.items.find((x) => x.name === 'shop').state.mode, 'shop');
+  assert.equal(res.states.items.find((x) => x.name === 'upgrade').state.menuOpen, true);
+  assert.equal(res.states.items.find((x) => x.name === 'spell').state.spellCast, true);
+  assert.deepEqual(res.states.items.find((x) => x.name === 'spell').state.spellAt, { x: 820, y: 360 });
+  assert.equal(res.states.items.find((x) => x.name === 'wave3').state.wave, 3);
+  assert.equal(res.states.items.find((x) => x.name === 'pause').state.paused, true);
+
+  const sheetAbs = path.join(dir, '.shots', 'playtest', 'states-sheet.jpg');
+  assert.equal(fs.existsSync(sheetAbs), true);
+  assert.ok(fs.statSync(sheetAbs).size > 8000);
+
+  // Also test actions + shot: work cleanly on an UNHOOKED game (no window.__game at all!)
+  const plainPath = path.join(dir, 'plain.html');
+  fs.writeFileSync(plainPath, canvasGame({ moving: true, pauses: true }), 'utf8');
+  const unhookedRes = await runPlaytest(plainPath, {
+    cwd: dir,
+    duration: 2,
+    states: 'key:Escape,wait:0.15,shot:paused,key:Escape,wait:0.15,shot:resumed',
+  });
+  assert.equal(unhookedRes.ok, true, unhookedRes.failures.join(' | '));
+  assert.equal(unhookedRes.states.captured, 2);
+  assert.deepEqual(unhookedRes.states.items.map((x) => x.name), ['paused', 'resumed']);
+  assert.equal(unhookedRes.hookHint, undefined);
 });

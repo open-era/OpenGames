@@ -48,6 +48,237 @@ const MIME_TYPES = {
 
 const DEFAULT_SKILLS = ['novice', 'normal', 'skilled'];
 
+export const DEFAULT_SKILL_PROFILES = Object.freeze({
+  novice: Object.freeze({ rateHz: 0.4, delay: 1.2 }),
+  normal: Object.freeze({ rateHz: 1.5, delay: 0.45 }),
+  skilled: Object.freeze({ rateHz: 5.0, delay: 0.12 }),
+});
+
+const SKILL_PROFILE_ALIASES = Object.freeze({
+  novice: DEFAULT_SKILL_PROFILES.novice,
+  beginner: DEFAULT_SKILL_PROFILES.novice,
+  weak: DEFAULT_SKILL_PROFILES.novice,
+  easy: DEFAULT_SKILL_PROFILES.novice,
+  casual: DEFAULT_SKILL_PROFILES.novice,
+  slow: DEFAULT_SKILL_PROFILES.novice,
+  normal: DEFAULT_SKILL_PROFILES.normal,
+  medium: DEFAULT_SKILL_PROFILES.normal,
+  average: DEFAULT_SKILL_PROFILES.normal,
+  mid: DEFAULT_SKILL_PROFILES.normal,
+  standard: DEFAULT_SKILL_PROFILES.normal,
+  skilled: DEFAULT_SKILL_PROFILES.skilled,
+  expert: DEFAULT_SKILL_PROFILES.skilled,
+  strong: DEFAULT_SKILL_PROFILES.skilled,
+  hard: DEFAULT_SKILL_PROFILES.skilled,
+  pro: DEFAULT_SKILL_PROFILES.skilled,
+  fast: DEFAULT_SKILL_PROFILES.skilled,
+});
+
+/**
+ * Resolve decision cadence (`rateHz`, decisions per game second) and reaction delay (`delay`, game seconds)
+ * for a named skill level, supporting standard presets, aliases, overrides, and smooth interpolation for custom names.
+ */
+export function resolveSkillProfile(skill, skillIndex = 0, skills = DEFAULT_SKILLS, overrides = null) {
+  const key = String(skill ?? '').trim();
+  const lower = key.toLowerCase();
+  const custom = overrides && typeof overrides === 'object' ? (overrides[key] ?? overrides[lower]) : null;
+  if (custom && Number.isFinite(custom.rateHz) && custom.rateHz > 0 && Number.isFinite(custom.delay) && custom.delay >= 0) {
+    return { rateHz: +Number(custom.rateHz).toFixed(3), delay: +Number(custom.delay).toFixed(3) };
+  }
+  const preset = SKILL_PROFILE_ALIASES[lower];
+  if (preset) return { rateHz: preset.rateHz, delay: preset.delay };
+
+  const count = Array.isArray(skills) ? skills.length : 0;
+  const level = count > 1 ? Math.max(0, Math.min(1, skillIndex / (count - 1))) : 0.5;
+  const logLerp = (a, b, t) => a * ((b / a) ** t);
+  const nov = DEFAULT_SKILL_PROFILES.novice;
+  const nor = DEFAULT_SKILL_PROFILES.normal;
+  const skl = DEFAULT_SKILL_PROFILES.skilled;
+  if (level <= 0.5) {
+    const u = level / 0.5;
+    return {
+      rateHz: +logLerp(nov.rateHz, nor.rateHz, u).toFixed(2),
+      delay: +logLerp(nov.delay, nor.delay, u).toFixed(2),
+    };
+  }
+  const u = (level - 0.5) / 0.5;
+  return {
+    rateHz: +logLerp(nor.rateHz, skl.rateHz, u).toFixed(2),
+    delay: +logLerp(nor.delay, skl.delay, u).toFixed(2),
+  };
+}
+
+/**
+ * Warn when >= 2 simulated skills end alike (same result, <10% finish-time spread, same wave,
+ * and negligible HP/score spread). Returns a plain warning string or `null` when skills diverge.
+ */
+export function checkBotSkillsAlike(runs) {
+  if (!Array.isArray(runs) || runs.length < 2) return null;
+  if (runs.some((r) => !r || !r.result || r.result === 'error')) return null;
+
+  const firstResult = runs[0].result;
+  if (!runs.every((r) => r.result === firstResult)) return null;
+
+  const times = runs.map((r) => r.time).filter((v) => typeof v === 'number' && Number.isFinite(v));
+  let minT = 0;
+  let maxT = 0;
+  if (times.length >= 2) {
+    minT = Math.min(...times);
+    maxT = Math.max(...times);
+    const timeDiff = maxT - minT;
+    const relTime = maxT > 0 ? timeDiff / maxT : 0;
+    if (timeDiff > 1 && relTime >= 0.10) return null;
+  }
+
+  const waves = runs.map((r) => r.wave).filter((v) => typeof v === 'number' && Number.isFinite(v));
+  if (waves.length >= 2 && (Math.max(...waves) - Math.min(...waves)) >= 1) return null;
+
+  const hps = runs.map((r) => r.health).filter((v) => typeof v === 'number' && Number.isFinite(v));
+  if (hps.length >= 2) {
+    const minHp = Math.min(...hps);
+    const maxHp = Math.max(...hps);
+    const hpDiff = maxHp - minHp;
+    if (hpDiff > Math.max(1, maxHp * 0.10)) return null;
+  }
+
+  const scores = runs
+    .map((r) => r.finalState?.score)
+    .filter((v) => typeof v === 'number' && Number.isFinite(v));
+  if (scores.length >= 2) {
+    const minS = Math.min(...scores);
+    const maxS = Math.max(...scores);
+    if (maxS > 0 && (maxS - minS) / maxS >= 0.15) return null;
+  }
+
+  const parts = [firstResult];
+  if (times.length >= 2) {
+    const lo = Math.round(minT);
+    const hi = Math.round(maxT);
+    parts.push(lo === hi ? `${lo}s` : `${lo}-${hi}s`);
+  }
+  if (waves.length >= 2) parts.push(`w${Math.round(waves[0])}`);
+  if (hps.length >= 2) {
+    const lo = Math.round(Math.min(...hps));
+    const hi = Math.round(Math.max(...hps));
+    parts.push(lo === hi ? `hp ${lo}` : `hp ${lo}-${hi}`);
+  }
+  return `all skills ended alike (${parts.join(', ')}) — check bot actions/cadence or game difficulty`;
+}
+
+const KEY_ALIASES = Object.freeze({
+  esc: 'Escape',
+  escape: 'Escape',
+  space: 'Space',
+  spacebar: 'Space',
+  enter: 'Enter',
+  return: 'Enter',
+  tab: 'Tab',
+  backspace: 'Backspace',
+  up: 'ArrowUp',
+  down: 'ArrowDown',
+  left: 'ArrowLeft',
+  right: 'ArrowRight',
+});
+
+function normalizeKeyName(rawKey) {
+  const k = String(rawKey ?? '').trim();
+  if (!k) return k;
+  return KEY_ALIASES[k.toLowerCase()] ?? k;
+}
+
+function parseActionOrGoToken(token, defaultCapture) {
+  const raw = String(token ?? '').trim();
+  if (!raw) return null;
+
+  const shotM = /^shot:(.+)$/i.exec(raw);
+  if (shotM) {
+    const name = shotM[1].trim();
+    return name ? { type: 'shot', name } : null;
+  }
+
+  const ptrM = /^(click|rclick|move|hover):(-?\d+(?:\.\d+)?)[x:](-?\d+(?:\.\d+)?)(?::(left|right|middle))?$/i.exec(raw);
+  if (ptrM) {
+    const kind = ptrM[1].toLowerCase();
+    const x = Number(ptrM[2]);
+    const y = Number(ptrM[3]);
+    if (kind === 'move' || kind === 'hover') {
+      return { type: 'move', x, y, raw };
+    }
+    const button = kind === 'rclick' ? 'right' : (ptrM[4]?.toLowerCase() || 'left');
+    return { type: 'click', x, y, button, raw };
+  }
+
+  const keyM = /^key:(.+)$/i.exec(raw);
+  if (keyM) {
+    const key = normalizeKeyName(keyM[1]);
+    return key ? { type: 'key', key, raw } : null;
+  }
+
+  const waitM = /^wait:(\d+(?:\.\d+)?)(ms|s)?$/i.exec(raw);
+  if (waitM) {
+    const num = Number(waitM[1]);
+    const unit = (waitM[2] || 's').toLowerCase();
+    const ms = Math.min(10000, Math.max(0, Math.round(unit === 'ms' ? num : num * 1000)));
+    return { type: 'wait', ms, raw };
+  }
+
+  const stepM = /^step:(\d+(?:\.\d+)?)(ms|s)?$/i.exec(raw);
+  if (stepM) {
+    const num = Number(stepM[1]);
+    const unit = (stepM[2] || 's').toLowerCase();
+    const sec = Math.min(120, Math.max(0, unit === 'ms' ? num / 1000 : num));
+    return { type: 'step', sec, raw };
+  }
+
+  return { type: 'go', name: raw, capture: defaultCapture };
+}
+
+/**
+ * Parse `--states` specification into ordered steps supporting ANY `window.__game.go` name,
+ * interactive actions (`click:XxY`, `rclick:XxY`, `move:XxY`, `key:K`, `wait:S`, `step:S`),
+ * explicit captures (`shot:label`), and inline labelled combos (`label=action1+action2`).
+ */
+export function parseStateSteps(statesInput) {
+  const tokens = parseCsvList(statesInput);
+  const steps = [];
+  let hasPendingActions = false;
+  let lastActionLabel = 'shot';
+
+  for (const token of tokens) {
+    const eqIdx = token.indexOf('=');
+    const hasPrefix = /^(?:shot|click|rclick|move|hover|key|wait|step):/i.test(token);
+    if (eqIdx > 0 && !hasPrefix) {
+      const label = token.slice(0, eqIdx).trim();
+      const expr = token.slice(eqIdx + 1).trim();
+      const subTokens = expr.split(/\+(?=[A-Za-z_])/).map((s) => s.trim()).filter(Boolean);
+      for (const sub of subTokens) {
+        const parsed = parseActionOrGoToken(sub, false);
+        if (parsed) steps.push(parsed);
+      }
+      if (label) {
+        steps.push({ type: 'shot', name: label });
+        hasPendingActions = false;
+      }
+      continue;
+    }
+
+    const parsed = parseActionOrGoToken(token, true);
+    if (!parsed) continue;
+    steps.push(parsed);
+    if (parsed.type === 'shot' || (parsed.type === 'go' && parsed.capture)) {
+      hasPendingActions = false;
+    } else {
+      hasPendingActions = true;
+      lastActionLabel = parsed.raw || parsed.name || lastActionLabel;
+    }
+  }
+
+  if (hasPendingActions) {
+    steps.push({ type: 'shot', name: lastActionLabel });
+  }
+  return steps;
+}
+
 /** Locate a local Chromium / Chrome / Edge binary across Windows, macOS, and Linux. */
 export function findBrowserExecutable(explicit = '') {
   const cwd = process.cwd();
@@ -362,11 +593,66 @@ function formatStateMeta(st) {
   return parts.join(' ');
 }
 
+async function settleFrames(page, frames = 2) {
+  await page.evaluate((nTarget) => new Promise((resolve) => {
+    const g = window.__game;
+    if (typeof g?.render === 'function') {
+      try { g.render(); } catch { /* ignore */ }
+    }
+    let n = 0;
+    const guard = setTimeout(resolve, 160);
+    const tick = () => {
+      if (++n >= nTarget) { clearTimeout(guard); resolve(); }
+      else requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }), frames);
+}
+
+async function readGameSnapshot(page) {
+  return page.evaluate(() => {
+    const g = window.__game;
+    if (typeof g?.state !== 'function') return null;
+    try { return JSON.parse(JSON.stringify(g.state())); } catch { return null; }
+  });
+}
+
+async function mapGameCoordToViewport(page, x, y) {
+  return page.evaluate(({ gx, gy }) => {
+    const c = document.querySelector('canvas');
+    if (!c) return { vx: gx, vy: gy };
+    const r = c.getBoundingClientRect();
+    if (!r.width || !r.height) return { vx: gx, vy: gy };
+    const cw = c.width || r.width;
+    const ch = c.height || r.height;
+    return {
+      vx: r.left + (gx / cw) * r.width,
+      vy: r.top + (gy / ch) * r.height,
+    };
+  }, { gx: x, gy: y });
+}
+
+async function grabTileJpeg(page, cdp) {
+  if (cdp) {
+    try {
+      const shot = await cdp.send('Page.captureScreenshot', {
+        format: 'jpeg',
+        quality: 92,
+        clip: { x: 0, y: 0, width: 1280, height: 720, scale: 0.5 },
+      });
+      if (shot?.data) return shot.data;
+    } catch { /* fall back to page.screenshot */ }
+  }
+  const jpgBuf = await page.screenshot({ type: 'jpeg', quality: 92 });
+  return jpgBuf.toString('base64');
+}
+
 /**
- * Capture every requested state via `window.__game.go[name]()` in ONE page and composite
- * all frames into ONE labelled contact sheet (`states-sheet.jpg`).
+ * Execute any sequence of `window.__game.go[name]()` jumps, real pointer/keyboard actions
+ * (`click`, `rclick`, `move`, `key`, `wait`, `step`), and `shot:<label>` captures in ONE page
+ * and composite every captured moment into ONE labelled contact sheet (`states-sheet.jpg`).
  */
-async function captureStatesSheet(browser, baseUrl, statesList, outDir, relPath, allowNetwork, waitHookMs = 2500) {
+async function captureStatesSheet(browser, baseUrl, stateSteps, outDir, relPath, allowNetwork, waitHookMs = 2500) {
   const t0 = Date.now();
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
   const page = await context.newPage();
@@ -383,83 +669,137 @@ async function captureStatesSheet(browser, baseUrl, statesList, outDir, relPath,
     const items = [];
     const tiles = [];
 
-    for (let i = 0; i < statesList.length; i++) {
-      const name = statesList[i];
-      const stepRes = await page.evaluate(async (stateName) => {
-        const g = window.__game;
-        if (!g) return { ok: false, missing: true, error: 'window.__game not found' };
-        const go = g.go;
-        let fn = go && typeof go[stateName] === 'function' ? go[stateName] : null;
-        if (!fn && go && typeof go === 'object') {
-          const hit = Object.keys(go).find((k) => k.toLowerCase() === stateName.toLowerCase() && typeof go[k] === 'function');
-          if (hit) fn = go[hit];
-        }
-        if (!fn) {
-          return { ok: false, missing: true, error: `window.__game.go.${stateName}() not found` };
-        }
-        try {
-          await fn.call(go);
-          if (typeof g.render === 'function') g.render();
-          // Let 2 animation frames paint the new state cleanly without stepping past carefully staged frames
-          await new Promise((resolve) => {
-            let n = 0;
-            const guard = setTimeout(resolve, 160);
-            const tick = () => {
-              if (++n >= 2) { clearTimeout(guard); resolve(); }
-              else requestAnimationFrame(tick);
-            };
-            requestAnimationFrame(tick);
-          });
-          let snapshot = null;
-          if (typeof g.state === 'function') {
-            try { snapshot = JSON.parse(JSON.stringify(g.state())); } catch { snapshot = null; }
-          }
-          return { ok: true, missing: false, state: snapshot };
-        } catch (err) {
-          return { ok: false, missing: false, error: String(err?.message || err) };
-        }
-      }, name);
+    const pushCapturedShot = async (name) => {
+      await settleFrames(page, 2);
+      const snapshot = await readGameSnapshot(page);
+      const b64 = await grabTileJpeg(page, cdp);
+      items.push({ name, ok: true, ...(snapshot ? { state: snapshot } : {}) });
+      tiles.push({
+        index: tiles.length + 1,
+        name,
+        ok: true,
+        meta: formatStateMeta(snapshot),
+        mime: 'image/jpeg',
+        b64,
+      });
+    };
 
-      if (stepRes.ok) {
-        let b64;
-        let mime = 'image/jpeg';
-        if (cdp) {
-          try {
-            const shot = await cdp.send('Page.captureScreenshot', {
-              format: 'jpeg',
-              quality: 92,
-              clip: { x: 0, y: 0, width: 1280, height: 720, scale: 0.5 },
-            });
-            b64 = shot.data;
-          } catch {
-            b64 = null;
+    const pushFailedShot = (name, missing, error) => {
+      items.push({ name, ok: false, missing: Boolean(missing), error });
+      tiles.push({
+        index: tiles.length + 1,
+        name,
+        ok: false,
+        meta: missing ? 'MISSING' : 'ERROR',
+        error,
+        mime: null,
+        b64: null,
+      });
+    };
+
+    for (const step of stateSteps) {
+      if (step.type === 'go') {
+        const stepRes = await page.evaluate(async (stateName) => {
+          const g = window.__game;
+          if (!g) return { ok: false, missing: true, error: 'window.__game not found' };
+          const go = g.go;
+          let fn = go && typeof go[stateName] === 'function' ? go[stateName] : null;
+          if (!fn && go && typeof go === 'object') {
+            const hit = Object.keys(go).find((k) => k.toLowerCase() === stateName.toLowerCase() && typeof go[k] === 'function');
+            if (hit) fn = go[hit];
           }
+          if (!fn) {
+            const avail = go && typeof go === 'object'
+              ? Object.keys(go).filter((k) => typeof go[k] === 'function')
+              : [];
+            const availSuffix = avail.length > 0 ? ` (available: ${avail.join(', ')})` : '';
+            return { ok: false, missing: true, error: `window.__game.go.${stateName}() not found${availSuffix}` };
+          }
+          try {
+            await fn.call(go);
+            if (typeof g.render === 'function') g.render();
+            return { ok: true, missing: false };
+          } catch (err) {
+            return { ok: false, missing: false, error: String(err?.message || err) };
+          }
+        }, step.name);
+
+        if (stepRes.ok) {
+          if (step.capture) await pushCapturedShot(step.name);
+          else await settleFrames(page, 2);
+        } else if (step.capture) {
+          pushFailedShot(step.name, stepRes.missing, stepRes.error);
+        } else {
+          errors.push(`${step.name}: ${stepRes.error}`);
         }
-        if (!b64) {
-          const jpgBuf = await page.screenshot({ type: 'jpeg', quality: 92 });
-          b64 = jpgBuf.toString('base64');
-        }
-        items.push({ name, ok: true, ...(stepRes.state ? { state: stepRes.state } : {}) });
-        tiles.push({
-          index: i + 1,
-          name,
-          ok: true,
-          meta: formatStateMeta(stepRes.state),
-          mime,
-          b64,
-        });
-      } else {
-        items.push({ name, ok: false, missing: Boolean(stepRes.missing), error: stepRes.error });
-        tiles.push({
-          index: i + 1,
-          name,
-          ok: false,
-          meta: stepRes.missing ? 'MISSING' : 'ERROR',
-          error: stepRes.error,
-          mime: null,
-          b64: null,
-        });
+        continue;
       }
+
+      if (step.type === 'move') {
+        const { vx, vy } = await mapGameCoordToViewport(page, step.x, step.y);
+        await page.mouse.move(vx, vy);
+        await settleFrames(page, 1);
+        continue;
+      }
+
+      if (step.type === 'click') {
+        const { vx, vy } = await mapGameCoordToViewport(page, step.x, step.y);
+        await page.mouse.move(vx, vy);
+        await page.mouse.click(vx, vy, { button: step.button || 'left' });
+        await settleFrames(page, 2);
+        continue;
+      }
+
+      if (step.type === 'key') {
+        await page.keyboard.press(step.key);
+        await settleFrames(page, 2);
+        continue;
+      }
+
+      if (step.type === 'wait') {
+        if (step.ms > 0) await page.waitForTimeout(step.ms);
+        await settleFrames(page, 1);
+        continue;
+      }
+
+      if (step.type === 'step') {
+        const stepErr = await page.evaluate((sec) => {
+          const g = window.__game;
+          if (typeof g?.step !== 'function') return 'window.__game.step() not found';
+          try {
+            const chunks = Math.max(1, Math.round(sec * 30));
+            const sub = sec / chunks;
+            for (let i = 0; i < chunks; i++) g.step(sub);
+            if (typeof g.render === 'function') g.render();
+            return null;
+          } catch (err) {
+            return String(err?.message || err);
+          }
+        }, step.sec);
+        if (stepErr) errors.push(`${step.raw || 'step'}: ${stepErr}`);
+        await settleFrames(page, 2);
+        continue;
+      }
+
+      if (step.type === 'shot') {
+        await pushCapturedShot(step.name);
+      }
+    }
+
+    if (tiles.length === 0) {
+      return {
+        ok: errors.length === 0,
+        sheet: null,
+        width: 0,
+        height: 0,
+        bytes: 0,
+        captureMs: Date.now() - t0,
+        count: 0,
+        captured: 0,
+        missing: [],
+        items: [],
+        errors,
+      };
     }
 
     // Composite all tiles into ONE compact, sharp labelled JPEG contact sheet inside Chromium
@@ -612,6 +952,7 @@ async function runBotSimulation(browser, baseUrl, botBundleCode, botDisplayPath,
     for (let si = 0; si < skills.length; si++) {
       const skill = skills[si];
       const level = skills.length > 1 ? +(si / (skills.length - 1)).toFixed(3) : 0.5;
+      const profile = resolveSkillProfile(skill, si, skills, opts.skillProfiles);
       const seed = baseSeed + si * 10007;
 
       if (si > 0 && !hookCheck.hasReset) {
@@ -619,7 +960,7 @@ async function runBotSimulation(browser, baseUrl, botBundleCode, botDisplayPath,
         await waitForGameBoot(page, waitHookMs, { frames: 2, hookFirst: true });
       }
 
-      const runRes = await page.evaluate(async ({ bundleCode, skill, level, skillIndex, skills, dt, maxTime, seed }) => {
+      const runRes = await page.evaluate(async ({ bundleCode, skill, level, skillIndex, skills, rateHz, delay, dt, maxTime, seed }) => {
         // Halt rAF rendering and no-op Canvas/WebGL draw calls during headless simulation
         window.__OG_SIM_PAUSED_RAF = true;
         window.__OG_SIM_NO_RENDER = true;
@@ -634,7 +975,7 @@ async function runBotSimulation(browser, baseUrl, botBundleCode, botDisplayPath,
         try {
           mod = new Function(`${bundleCode}\nreturn typeof __OG_BOT_MOD !== "undefined" ? __OG_BOT_MOD : undefined;`)();
         } catch (err) {
-          return { skill, level, result: 'error', error: `Bot load error: ${err?.message || err}`, time: 0, health: null, money: null, wave: null, steps: 0, waves: [], finalState: null };
+          return { skill, level, rateHz, delay, decisions: 0, result: 'error', error: `Bot load error: ${err?.message || err}`, time: 0, health: null, money: null, wave: null, steps: 0, waves: [], finalState: null };
         }
 
         const botFn = typeof mod === 'function' ? mod
@@ -646,7 +987,7 @@ async function runBotSimulation(browser, baseUrl, botBundleCode, botDisplayPath,
                     : (typeof mod?.default?.step === 'function' ? mod.default.step : null))))));
 
         if (typeof botFn !== 'function') {
-          return { skill, level, result: 'error', error: 'Bot module must export a function (default, play, or step).', time: 0, health: null, money: null, wave: null, steps: 0, waves: [], finalState: null };
+          return { skill, level, rateHz, delay, decisions: 0, result: 'error', error: 'Bot module must export a function (default, play, or step).', time: 0, health: null, money: null, wave: null, steps: 0, waves: [], finalState: null };
         }
 
         // Mulberry32 deterministic PRNG
@@ -664,6 +1005,25 @@ async function runBotSimulation(browser, baseUrl, botBundleCode, botDisplayPath,
             try { return g.state() || {}; } catch { return {}; }
           }
           return {};
+        };
+
+        // Fast plain-data deep clone so delayed state snapshots stay immutable as live game state mutates
+        const cloneSnapshot = (v, depth = 0) => {
+          if (v === null || typeof v !== 'object') return v;
+          if (depth >= 6) return null;
+          if (Array.isArray(v)) {
+            const out = new Array(v.length);
+            for (let i = 0; i < v.length; i++) out[i] = cloneSnapshot(v[i], depth + 1);
+            return out;
+          }
+          const out = {};
+          const keys = Object.keys(v);
+          for (let i = 0; i < keys.length; i++) {
+            const k = keys[i];
+            const val = v[k];
+            if (typeof val !== 'function') out[k] = cloneSnapshot(val, depth + 1);
+          }
+          return out;
         };
 
         const extractResult = (s) => {
@@ -692,11 +1052,46 @@ async function runBotSimulation(browser, baseUrl, botBundleCode, botDisplayPath,
 
         let simT = 0;
         let steps = 0;
-        let tick = 0;
+        let decisions = 0;
         let steppedThisCall = 0;
+        const decisionDt = 1 / rateHz;
+        let nextDecisionT = decisionDt;
         const maxSteps = Math.ceil(maxTime / dt) + 5;
         const waves = [];
         let lastWave = Symbol('none');
+
+        // Lightweight ring-buffer of recent state() snapshots stamped by sim time for reaction delay
+        const sampleDt = delay > 0 ? Math.min(0.05, Math.max(dt, delay / 6)) : Infinity;
+        const keepSpan = delay + sampleDt * 3;
+        const stateHistory = [];
+        let lastSampleT = -Infinity;
+
+        const pushHistory = (t, s) => {
+          if (delay <= 0) return;
+          if (stateHistory.length > 0 && t - lastSampleT < sampleDt - 1e-9) return;
+          lastSampleT = t;
+          stateHistory.push({ t, state: cloneSnapshot(s) });
+          const cutoff = t - keepSpan;
+          while (stateHistory.length > 2 && stateHistory[1].t <= cutoff) {
+            stateHistory.shift();
+          }
+        };
+
+        const getDelayedState = (nowT, fallbackState) => {
+          if (delay <= 0 || stateHistory.length === 0) {
+            return { state: fallbackState, stateTime: nowT };
+          }
+          const targetT = nowT - delay;
+          if (targetT <= stateHistory[0].t) {
+            return { state: stateHistory[0].state, stateTime: stateHistory[0].t };
+          }
+          for (let i = stateHistory.length - 1; i >= 0; i--) {
+            if (stateHistory[i].t <= targetT + 1e-9) {
+              return { state: stateHistory[i].state, stateTime: stateHistory[i].t };
+            }
+          }
+          return { state: stateHistory[0].state, stateTime: stateHistory[0].t };
+        };
 
         const recordWave = (s, forceUpdate = false) => {
           const w = getWave(s);
@@ -721,6 +1116,7 @@ async function runBotSimulation(browser, baseUrl, botBundleCode, botDisplayPath,
               steps++;
               steppedThisCall += sub;
               const s = readState();
+              pushHistory(simT, s);
               recordWave(s, false);
               if (extractResult(s)) break;
             }
@@ -729,6 +1125,8 @@ async function runBotSimulation(browser, baseUrl, botBundleCode, botDisplayPath,
             simT += dur;
             steps++;
             steppedThisCall += dur;
+            const s = readState();
+            pushHistory(simT, s);
           }
         };
 
@@ -737,11 +1135,16 @@ async function runBotSimulation(browser, baseUrl, botBundleCode, botDisplayPath,
           level,
           skillIndex,
           skills,
+          rateHz,
+          delay,
+          decisionDt: +decisionDt.toFixed(6),
           dt,
           t: 0,
+          stateTime: 0,
           tick: 0,
           seed,
           rand,
+          rng: rand,
           step: doStep,
           state: readState,
           game: g,
@@ -750,6 +1153,7 @@ async function runBotSimulation(browser, baseUrl, botBundleCode, botDisplayPath,
 
         let result = null;
         let curState = readState();
+        pushHistory(simT, curState);
         recordWave(curState, false);
 
         try {
@@ -757,26 +1161,40 @@ async function runBotSimulation(browser, baseUrl, botBundleCode, botDisplayPath,
             result = extractResult(curState);
             if (result) break;
 
-            api.t = simT;
-            api.tick = tick;
-            steppedThisCall = 0;
+            if (simT + 1e-9 >= nextDecisionT) {
+              const delayed = getDelayedState(simT, curState);
+              api.t = +simT.toFixed(6);
+              api.stateTime = +delayed.stateTime.toFixed(6);
+              api.tick = decisions;
+              steppedThisCall = 0;
 
-            const ret = botFn(curState, api);
-            const resolved = ret && typeof ret.then === 'function' ? await ret : ret;
-            if (resolved === false || resolved?.done === true) {
+              const ret = botFn(delayed.state, api);
+              const resolved = ret && typeof ret.then === 'function' ? await ret : ret;
+              decisions++;
+
+              while (nextDecisionT <= simT + 1e-9) {
+                nextDecisionT += decisionDt;
+              }
+
+              if (resolved === false || resolved?.done === true) {
+                curState = readState();
+                result = extractResult(curState);
+                break;
+              }
+
               curState = readState();
+              pushHistory(simT, curState);
+              recordWave(curState, false);
               result = extractResult(curState);
-              break;
+              if (result) break;
+              if (steppedThisCall > 0) continue;
             }
 
-            if (steppedThisCall === 0) {
-              g.step(dt, { render: false });
-              simT += dt;
-              steps++;
-            }
-
-            tick++;
+            g.step(dt, { render: false });
+            simT += dt;
+            steps++;
             curState = readState();
+            pushHistory(simT, curState);
             recordWave(curState, false);
             result = extractResult(curState);
             if (result) break;
@@ -785,6 +1203,9 @@ async function runBotSimulation(browser, baseUrl, botBundleCode, botDisplayPath,
           return {
             skill,
             level,
+            rateHz,
+            delay,
+            decisions,
             result: 'error',
             error: String(err?.message || err),
             time: getTime(curState, simT),
@@ -807,6 +1228,9 @@ async function runBotSimulation(browser, baseUrl, botBundleCode, botDisplayPath,
         return {
           skill,
           level,
+          rateHz,
+          delay,
+          decisions,
           result,
           time: getTime(curState, simT),
           health: getHealth(curState),
@@ -816,11 +1240,13 @@ async function runBotSimulation(browser, baseUrl, botBundleCode, botDisplayPath,
           waves,
           finalState: cleanFinal,
         };
-      }, { bundleCode: botBundleCode, skill, level, skillIndex: si, skills, dt, maxTime, seed });
+      }, { bundleCode: botBundleCode, skill, level, skillIndex: si, skills, rateHz: profile.rateHz, delay: profile.delay, dt, maxTime, seed });
 
       runs.push(runRes);
       if (runRes.error) errors.push(`${skill}: ${runRes.error}`);
     }
+
+    const warning = checkBotSkillsAlike(runs);
 
     return {
       ok: errors.length === 0,
@@ -832,6 +1258,7 @@ async function runBotSimulation(browser, baseUrl, botBundleCode, botDisplayPath,
       dt: +dt.toFixed(6),
       maxTime,
       runs,
+      ...(warning ? { warning } : {}),
       errors,
     };
   } finally {
@@ -1002,7 +1429,8 @@ export async function runPlaytest(targetArg, opts = {}) {
   const target = resolvePlaytestTarget(targetArg, opts);
   fs.mkdirSync(target.outDir, { recursive: true });
 
-  const statesList = parseCsvList(opts.states);
+  const stateSteps = parseStateSteps(opts.states);
+  const goStateNames = stateSteps.filter((s) => s.type === 'go').map((s) => s.name);
   const skillsList = parseCsvList(opts.skills);
   const skills = skillsList.length > 0 ? skillsList : DEFAULT_SKILLS;
 
@@ -1266,11 +1694,12 @@ export async function runPlaytest(targetArg, opts = {}) {
     let statesResult;
     let botResult;
     const { hookInfo } = runtimeState;
-    if (statesList.length > 0 || botBundleCode) {
+    if (stateSteps.length > 0 || botBundleCode) {
       const waitHookMs = hookInfo.hasGame ? 4000 : 300;
-      const runStates = statesList.length > 0
-        ? (hookInfo.hasGame && hookInfo.hasGo
-            ? captureStatesSheet(browser, baseUrl, statesList, target.outDir, relPath, allowNetwork, waitHookMs)
+      const needsGoOnly = stateSteps.length > 0 && stateSteps.every((s) => s.type === 'go');
+      const runStates = stateSteps.length > 0
+        ? (!needsGoOnly || (hookInfo.hasGame && hookInfo.hasGo)
+            ? captureStatesSheet(browser, baseUrl, stateSteps, target.outDir, relPath, allowNetwork, waitHookMs)
             : Promise.resolve({
                 ok: true,
                 sheet: null,
@@ -1278,10 +1707,10 @@ export async function runPlaytest(targetArg, opts = {}) {
                 height: 0,
                 bytes: 0,
                 captureMs: 0,
-                count: statesList.length,
+                count: goStateNames.length,
                 captured: 0,
-                missing: [...statesList],
-                items: statesList.map((name) => ({
+                missing: [...goStateNames],
+                items: goStateNames.map((name) => ({
                   name,
                   ok: false,
                   missing: true,
@@ -1299,6 +1728,7 @@ export async function runPlaytest(targetArg, opts = {}) {
                 dt: opts.botDt ? Number(opts.botDt) : undefined,
                 maxTime: opts.botMaxTime ? Number(opts.botMaxTime) : undefined,
                 seed: opts.seed ? Number(opts.seed) : undefined,
+                skillProfiles: opts.skillProfiles,
                 allowNetwork,
                 waitHookMs,
               })
@@ -1325,12 +1755,14 @@ export async function runPlaytest(targetArg, opts = {}) {
 
     const hookHint = buildHookHint({
       hookInfo,
-      statesList,
+      statesList: goStateNames,
       missingStates: statesResult?.missing || [],
       wantBot: Boolean(botBundleCode),
       missingStep: Boolean(botResult?.missingStep || (botBundleCode && !hookInfo.hasStep)),
       missingState: Boolean(botResult?.missingState || (botBundleCode && !hookInfo.hasState)),
     });
+
+    const botWarning = botResult && !botResult.skipped ? (botResult.warning || null) : null;
 
     const warnings = [];
     const failures = [];
@@ -1347,6 +1779,7 @@ export async function runPlaytest(targetArg, opts = {}) {
     if (botResult?.skipped) warnings.push(`Bot skipped: ${botResult.reason}`);
     if (botResult && !botResult.skipped && botResult.missingState) warnings.push('Missing window.__game.state() hook: bot receives empty state.');
     if (botResult?.errors?.length) warnings.push(`Bot error(s): ${botResult.errors[0]}`);
+    if (botWarning) warnings.push(`WARN: ${botWarning}`);
 
     return {
       ok: failures.length === 0,
@@ -1366,6 +1799,7 @@ export async function runPlaytest(targetArg, opts = {}) {
       shots,
       ...(statesResult ? { states: statesResult } : {}),
       ...(botResult ? { bot: botResult } : {}),
+      ...(botWarning ? { botWarning } : {}),
       ...(hookHint ? { hookHint } : {}),
       warnings,
       failures,
@@ -1383,10 +1817,12 @@ function formatBotLines(bot) {
   const simSec = (bot.simMs / 1000).toFixed(1);
   const lines = [
     `  Bot (${bot.runs.length} skill(s), ${simSec}s sim, ${bot.botFile}):`,
-    `    ${'skill'.padEnd(9)} ${'result'.padEnd(7)} ${'time'.padStart(5)} ${'hp'.padStart(4)} ${'money'.padStart(6)}  waves (w:hp/$)`,
+    `    ${'skill'.padEnd(9)} ${'rate'.padStart(5)} ${'delay'.padStart(5)}  ${'result'.padEnd(7)} ${'time'.padStart(5)} ${'hp'.padStart(4)} ${'money'.padStart(6)}  waves (w:hp/$)`,
   ];
   for (const r of bot.runs) {
     const sk = String(r.skill).slice(0, 9).padEnd(9);
+    const rt = (typeof r.rateHz === 'number' ? `${r.rateHz}Hz` : '-').padStart(5);
+    const dl = (typeof r.delay === 'number' ? `${r.delay.toFixed(2)}s` : '-').padStart(5);
     const res = String(r.result).slice(0, 7).padEnd(7);
     const tm = `${Math.round(r.time ?? 0)}s`.padStart(5);
     const hp = (r.health === null || r.health === undefined ? '-' : String(Math.round(r.health))).padStart(4);
@@ -1397,7 +1833,10 @@ function formatBotLines(bot) {
       return `${w.wave}:${wh}/${wm}`;
     });
     if ((r.waves || []).length > 12) wList.push('...');
-    lines.push(`    ${sk} ${res} ${tm} ${hp} ${mn}  ${wList.join(' ') || '-'}`);
+    lines.push(`    ${sk} ${rt} ${dl}  ${res} ${tm} ${hp} ${mn}  ${wList.join(' ') || '-'}`);
+  }
+  if (bot.warning) {
+    lines.push(`  WARN: ${bot.warning}`);
   }
   return lines;
 }
@@ -1415,8 +1854,8 @@ const HELP_TEXT = [
   '  --out <dir>      Output dir (default: games/<slug>/.shots/playtest)',
   '  --duration <n>   Active input sec, 2-30 (default: 6)',
   '  --lang2 <code>   Fallback ?lang=<code> if no on-screen lang toggle exists',
-  '  --states <list>  States via window.__game.go[name]() -> states-sheet.jpg',
-  '  --bot <file>     JS fn play(state, api) for fast zero-render fixed-step sim',
+  '  --states <list>  Any go.<name>, click:XxY, key:K, wait:S, shot:L -> states-sheet.jpg',
+  '  --bot <file>     JS fn(delayedState, api) run at skill rateHz & reaction delay',
   '  --skills <list>  Skill levels for --bot (default: novice,normal,skilled)',
   '  --bot-max-time   Max simulated game sec per skill (default: 600)',
   '  --allow-network  Allow external HTTP requests (default: block & fail)',
@@ -1424,18 +1863,18 @@ const HELP_TEXT = [
   '  -h, --help       Show this help and exit 0',
   '',
   'Optional hook (works identically without it):',
-  '  window.__game = { step(dt), state(), go: { title(), play(), boss(), win(), lose() } }',
+  '  window.__game = { step(dt), state(), go: { title(), play(), ...anyName() } }',
   '',
   'Pass/Fail (exit 1 on fail):',
   '  Fail: console/page error, external req (unless --allow-network), <canvas> <320x200, FPS <25.',
-  '  Warn: Escape pause failed, leaked CJK HUD text, no AudioContext, missing hook.',
+  '  Warn: Escape pause failed, leaked CJK HUD, no AudioContext, missing hook, all skills alike.',
   '',
   'Shots: 01-title.png, 02-title-lang2.png, 03-play-start.png, 04-play-active.png,',
   '  05-pause.png, states-sheet.jpg (--states).',
   '',
   'JSON: { ok, target, bundleMB, bootMs, canvas, fps, consoleErrors, pageErrors,',
   '  externalRequests, audioContexts, localStorageKeys, escapePaused, pauseDetectedBy,',
-  '  langToggle, shots, states?, bot?, hookHint?, warnings, failures }',
+  '  langToggle, shots, states?, bot?, botWarning?, hookHint?, warnings, failures }',
   '',
   'Env: CHROME_BIN or PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH.',
   'Exports: findBrowserExecutable, runPlaytest, detectEscapePause, resolvePlaytestTarget.',
@@ -1482,8 +1921,11 @@ async function main() {
       if (d.bot) {
         lines.push(...formatBotLines(d.bot));
       }
-      if (d.warnings.length) {
-        lines.push(`  Warnings: ${d.warnings.join(' | ')}`);
+      const extraWarnings = d.botWarning
+        ? d.warnings.filter((w) => w !== `WARN: ${d.botWarning}`)
+        : d.warnings;
+      if (extraWarnings.length) {
+        lines.push(`  Warnings: ${extraWarnings.join(' | ')}`);
       }
       if (d.hookHint) {
         const prefix = d.hookHint.startsWith('window.__game') ? 'Add hook' : 'Add to window.__game';
