@@ -13,6 +13,7 @@ Build the game your own way, and use these two for what is hard to make well:
 3. **Paste the ready lines** from the reply.
 4. **Write simple sparks, flashes, rings and shapes yourself.**
 5. **If the reply says nothing fits, draw it yourself.**
+6. **Give it back, if policy allows.** After the game is finished, if you drew an effect OpenVFX did not have and your user's rules allow publishing code, offer it to OpenVFX as a pull request with the [contributor guide](https://openvfx.ai/prompts/build-an-effect.md). If you are not sure, ask first. Share only that effect, never game code or anything private.
 
 Never download or read a list, index or pack. If this page and an OpenVFX guide differ, follow the OpenVFX guide.
 
