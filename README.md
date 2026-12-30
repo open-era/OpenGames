@@ -1,45 +1,54 @@
-# OpenGames
+# OpenGames (retired)
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-emerald.svg)](./LICENSE)
-[![Stack: Vanilla WebGL2 / Canvas2D / Three.js](https://img.shields.io/badge/Stack-WebGL2%20%7C%20Canvas2D%20%7C%20Three.js-38bdf8.svg)](https://github.com/open-era/OpenGames)
-[![Live Showcase: antgames.ai](https://img.shields.io/badge/Play%20Live%20Games-antgames.ai-ffb23f.svg)](https://antgames.ai)
+> **OpenGames is retired and no longer useful for new games.** AI coding agents have advanced: they now plan, write, package and test a browser game by themselves, so a separate toolkit for that is no longer required. The code stays here for reference and gets no further updates.
 
-Paste one prompt into an AI coding agent and have it build a 2D or 3D browser game that runs offline from one HTML file, with no engine.
+## Use these instead
 
-The repository holds a short agent guide, a playtest checker and a 3D model helper. In our [A/B benchmark](docs/BENCHMARK.md) (one game, one run per arm) the final version tied a plain control on blind quality, so do not expect it to make games better by itself. The playtest checker is the part the sister libraries [OpenVFX](https://openvfx.ai/) and [OpenAssets](https://openvfx.ai/assets/) do not offer.
+What still helps an agent is the part it cannot easily make on its own: good effects, art and sound.
 
-**Jump to:** [Antigravity (AGY)](#antigravity) · [OpenAI Codex](#codex) · [Any Other Coding Agent](#other-agents) · [Tools](#tools) · [Sample Games](#sample-browser-games-antgamesai)
+- **[OpenVFX](https://openvfx.ai/)**: free game visual effects. The agent describes an effect and gets working code back. ([GitHub](https://github.com/open-era/OpenVFX) · [agent guide](https://openvfx.ai/llms.txt))
+- **[OpenAssets](https://openvfx.ai/assets/)**: free CC0 sprites, 3D models, backgrounds, sounds and music, found by keyword. ([GitHub](https://github.com/open-era/OpenAssets) · [agent guide](https://openvfx.ai/assets/llms.txt))
+
+```text
+Build "Solar Drift", a 3D space dogfighter with three waves and a boss, as one offline HTML file. Use https://openvfx.ai/llms.txt for effects and https://openvfx.ai/assets/llms.txt for art and sound.
+```
+
+## The numbers behind this
+
+In December 2026 the same coding model built the same two games from the same brief, with different libraries. The figures are averages per finished game.
+
+**3D station shooter**
+
+| Libraries | Builds | Time | Model cost | Weighted tokens* | Game code |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| None | 2 | 39.0 min | $1.97 | 1,103k | about 143 KB |
+| OpenVFX + OpenAssets + OpenGames | 3 | 13.8 min | $1.33 | 749k | 83 KB |
+| **OpenVFX + OpenAssets** | 3 | 16.1 min | **$1.19** | **670k** | **77 KB** |
+
+**2D tower defence**
+
+| Libraries | Builds | Time | Model cost | Weighted tokens* | Game code |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| None | 4 | 25.8 min | $1.54 | 827k | about 125 KB |
+| OpenVFX | 1 | 13.6 min | $1.13 | 627k | 80 KB |
+| OpenVFX + OpenGames | 1 | 10.5 min | $1.23 | 631k | 71 KB |
+| OpenVFX + OpenAssets + OpenGames | 5 | 8.8 min | $1.09 | 621k | 61 KB |
+| **OpenVFX + OpenAssets** | 1 | **8.8 min** | **$0.92** | **499k** | **57 KB** |
+
+- With OpenVFX and OpenAssets, the 3D game took 39% fewer tokens and cost 40% less than with no library.
+- Adding OpenGames did not lower tokens or cost in either game. In 3D its builds were 2.3 minutes faster on average, because of one slow build on the other side.
+- These are small samples: single builds of the same game differ by 20% or more. The builds without libraries ran on earlier days in a slightly different setup, and the five-build row used a later release, so compare tokens and cost rather than minutes.
+- Every build with libraries was checked in a headless browser only. No person rated the games.
+
+*Weighted tokens = new input + cache writes + 0.1 x cache reads + 5 x output.
+
+An older test of OpenGames alone is in [docs/BENCHMARK.md](docs/BENCHMARK.md).
 
 ---
 
-## How to Use
+## Old tools
 
-Copy a prompt and describe your own game, or replace the description with `[AUTO]` to let the agent invent one.
-
-<a id="antigravity"></a>
-<p><img src="docs/media/harness-antigravity.svg" alt="Antigravity (AGY) prompt" width="100%"></p>
-
-```text
-Clone https://github.com/open-era/OpenGames.git and follow its AGENTS.md. Create "Solar Drift", a 3D space dogfighter with three waves and a boss. Generate the art with Nano Banana 3. Demo scope, in English.
-```
-
-<a id="codex"></a>
-<p><img src="docs/media/harness-codex.svg" alt="OpenAI Codex prompt" width="100%"></p>
-
-```text
-Clone https://github.com/open-era/OpenGames.git and follow its AGENTS.md. Create "Solar Drift", a 3D space dogfighter with three waves and a boss. Generate the art with GPT Image 2.6. Demo scope, in English.
-```
-
-<a id="other-agents"></a>
-<p><img src="docs/media/harness-other-agents.svg" alt="Any other coding agent prompt" width="100%"></p>
-
-```text
-Clone https://github.com/open-era/OpenGames.git and follow its AGENTS.md. Create "Solar Drift", a 3D space dogfighter with three waves and a boss. Use CC0 art from https://openvfx.ai/assets/. Demo scope, in English.
-```
-
----
-
-## Tools
+They still work, but are not maintained.
 
 ```sh
 npm install
@@ -138,14 +147,6 @@ Play free in your browser — no download, no account, zero pay-to-win:
   </tr>
 </table>
 
-### Made With OpenGames
-
-Built a game with OpenGames? Open a pull request that adds one line to this list: the name, a play link, and your repository.
-
-- *Your game here*
-
-[![Built with OpenGames](https://img.shields.io/badge/Built%20with-OpenGames-38bdf8.svg)](https://github.com/open-era/OpenGames)
-
 ---
 
-MIT License ([`LICENSE`](./LICENSE)) · [Contributing](./CONTRIBUTING.md) · [Play more on antgames.ai](https://antgames.ai)
+MIT License ([`LICENSE`](./LICENSE)) · [OpenVFX](https://openvfx.ai/) · [OpenAssets](https://openvfx.ai/assets/) · [Play games on antgames.ai](https://antgames.ai)

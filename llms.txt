@@ -1,5 +1,7 @@
 # OpenGames
 
+> **Retired: no longer useful for new games.** Coding agents now package and test games by themselves. Use [OpenVFX](https://openvfx.ai/llms.txt) for effects and [OpenAssets](https://openvfx.ai/assets/llms.txt) for art, models and sound.
+
 > MIT-licensed helpers for AI coding agents that build browser games in plain WebGL2, Canvas2D or Three.js. No engine. The output is one offline HTML file.
 
 - [AGENTS.md](https://github.com/open-era/OpenGames/blob/main/AGENTS.md): build rules and commands

@@ -1,10 +1,9 @@
 # Contributing to OpenGames
 
-Thanks for helping. OpenGames is MIT licensed, and every contribution is released under the same licence.
+OpenGames is retired and takes no new contributions. Please help [OpenVFX](https://github.com/open-era/OpenVFX) or [OpenAssets](https://github.com/open-era/OpenAssets) instead. The notes below are kept for reference.
 
 ## Ways to help
 
-- **Show your game.** Add it to "Made With OpenGames" in the README: one line with the name, a play link and your repository.
 - **Report a bug.** Open an issue with the command you ran, what you expected and what happened. Include the browser and OS for rendering bugs.
 - **Improve the tools or docs.** Open an issue first for anything large.
 

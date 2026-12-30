@@ -3,7 +3,7 @@
   "version": "3.0.0",
   "license": "MIT",
   "type": "module",
-  "description": "Helpers for AI coding agents that build offline browser games in plain WebGL2, Canvas2D or Three.js: a Playwright playtest checker, Sculta 3D model compilation and a local preview server.",
+  "description": "Retired, use OpenVFX and OpenAssets instead. Helpers for AI coding agents that build offline browser games in plain WebGL2, Canvas2D or Three.js: a Playwright playtest checker, Sculta 3D model compilation and a local preview server.",
   "homepage": "https://antgames.ai",
   "repository": {
     "type": "git",
