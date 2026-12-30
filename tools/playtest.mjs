@@ -13,8 +13,8 @@
  * Usage:
  *   node tools/playtest.mjs <path/to/dist/index.html | path/to/game-dir | slug>
  *     [--out <shots-dir>] [--duration <sec, default 6>] [--lang2 <zh|ja|es|...>]
- *     [--states title,play,boss,win,lose] [--bot bot.js] [--skills novice,normal,skilled]
- *     [--allow-network] [--json] [-h|--help]
+ *     [--states title,play,boss,win,lose] [--bot bot.js] [--plans good,poor,nothing]
+ *     [--speed normal | --skills novice,normal,skilled] [--allow-network] [--json] [-h|--help]
  */
 
 import fs from 'node:fs';
@@ -47,6 +47,57 @@ const MIME_TYPES = {
 };
 
 const DEFAULT_SKILLS = ['novice', 'normal', 'skilled'];
+export const DEFAULT_PLANS = Object.freeze(['good', 'poor', 'nothing']);
+
+const NOTHING_PLAN_RE = /^(nothing|none|idle|afk|noop)$/i;
+const POOR_PLAN_RE = /^(poor|weak|bad|naive|dumb|worst)$/i;
+const GOOD_PLAN_RE = /^(good|strong|best|optimal|smart|full)$/i;
+
+/** Return true if a named plan represents an idle / do-nothing baseline. */
+export function isNothingPlan(plan) {
+  return typeof plan === 'string' && NOTHING_PLAN_RE.test(plan.trim());
+}
+
+/** Extract concise balance telemetry (`stars`, `towers`, `kills`, `enemies`, `bossHp`) from a game state snapshot. */
+export function summarizeBotState(s) {
+  if (!s || typeof s !== 'object') {
+    return { stars: null, towers: null, kills: null, enemies: null, bossHp: null };
+  }
+  const intOrNull = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : null);
+
+  let towers = intOrNull(s.towers);
+  if (towers === null && Array.isArray(s.towers)) {
+    let n = 0;
+    for (const t of s.towers) {
+      if (!t) continue;
+      if (typeof t === 'object') {
+        if (t.type !== undefined) { if (t.type) n++; }
+        else if (t.kind !== undefined) { if (t.kind) n++; }
+        else n++;
+      } else {
+        n++;
+      }
+    }
+    towers = n;
+  } else if (towers === null) {
+    towers = intOrNull(s.towerCount);
+  }
+
+  let enemies = intOrNull(s.enemies);
+  if (enemies === null && Array.isArray(s.enemies)) enemies = s.enemies.length;
+
+  let bossHp = intOrNull(s.boss);
+  if (bossHp === null && s.boss && typeof s.boss === 'object') bossHp = intOrNull(s.boss.hp);
+  if (bossHp === null) bossHp = intOrNull(s.bossHp);
+
+  return {
+    stars: intOrNull(s.stars),
+    towers,
+    kills: intOrNull(s.kills),
+    enemies,
+    bossHp,
+  };
+}
 
 export const DEFAULT_SKILL_PROFILES = Object.freeze({
   novice: Object.freeze({ rateHz: 0.4, delay: 1.2 }),
@@ -162,7 +213,55 @@ export function checkBotSkillsAlike(runs) {
     const hi = Math.round(Math.max(...hps));
     parts.push(lo === hi ? `hp ${lo}` : `hp ${lo}-${hi}`);
   }
-  return `all skills ended alike (${parts.join(', ')}) — check bot actions/cadence or game difficulty`;
+  const hasPlans = runs.some((r) => Boolean(r?.plan));
+  const noun = hasPlans ? 'plans' : 'skills';
+  const hint = hasPlans ? 'check bot choices or game difficulty' : 'check bot actions/cadence or game difficulty';
+  return `all ${noun} ended alike (${parts.join(', ')}) — ${hint}`;
+}
+
+function formatRunBrief(r) {
+  const parts = [];
+  if (r.wave !== null && r.wave !== undefined) parts.push(`w${r.wave}`);
+  if (typeof r.time === 'number' && Number.isFinite(r.time)) parts.push(`${Math.round(r.time)}s`);
+  if (typeof r.health === 'number' && Number.isFinite(r.health)) parts.push(`hp ${Math.round(r.health)}`);
+  return parts.join(', ') || String(r.result || '');
+}
+
+/**
+ * Evaluate completed bot runs for balance warnings:
+ * - "poor" (or weak/bad) plan won
+ * - "nothing" (or none/idle) plan won
+ * - "good" (or strong/best/full) plan lost or failed to win
+ * - all plans or skills ended alike
+ */
+export function checkBotOutcomes(runs) {
+  if (!Array.isArray(runs) || runs.length === 0) return [];
+  const warnings = [];
+  const distinctSpeeds = new Set(runs.map((r) => r?.speed ?? r?.skill).filter(Boolean)).size > 1;
+
+  for (const r of runs) {
+    if (!r || !r.plan || !r.result || r.result === 'error') continue;
+    const plan = String(r.plan).trim();
+    const speedLabel = distinctSpeeds && (r.speed || r.skill) ? ` (${r.speed || r.skill})` : '';
+    const tag = `plan "${plan}"${speedLabel}`;
+    const brief = formatRunBrief(r);
+
+    if (NOTHING_PLAN_RE.test(plan) && r.result === 'win') {
+      warnings.push(`${tag} won (${brief}) — game can be won by doing nothing`);
+    } else if (POOR_PLAN_RE.test(plan) && r.result === 'win') {
+      warnings.push(`${tag} won (${brief}) — game may be too easy or choices may not matter`);
+    } else if (GOOD_PLAN_RE.test(plan) && r.result !== 'win') {
+      if (r.result === 'lose') {
+        warnings.push(`${tag} lost (${brief}) — game may be too hard or bot needs better play`);
+      } else {
+        warnings.push(`${tag} did not win (${r.result}, ${brief}) — game may be too hard, too slow, or missing win hook`);
+      }
+    }
+  }
+
+  const alike = checkBotSkillsAlike(runs);
+  if (alike) warnings.push(alike);
+  return warnings;
 }
 
 /**
@@ -173,13 +272,15 @@ export function checkBotSkillsAlike(runs) {
  */
 export function extractBotResult(s) {
   if (!s || typeof s !== 'object') return null;
-  if (typeof s.result === 'string' && s.result) {
-    if (/^(win|victory|clear|cleared)$/i.test(s.result)) return 'win';
-    if (/^(lose|loss|defeat|gameover|game_over|dead|fail|failed)$/i.test(s.result)) return 'lose';
+  for (const field of [s.result, s.over, s.outcome]) {
+    if (typeof field === 'string' && field) {
+      if (/^(win|victory|clear|cleared|won)$/i.test(field)) return 'win';
+      if (/^(lose|loss|defeat|gameover|game_over|dead|fail|failed|lost)$/i.test(field)) return 'lose';
+    }
   }
   if (s.won === true || s.win === true) return 'win';
   if (s.lose === true || s.lost === true) return 'lose';
-  const m = String(s.mode ?? s.phase ?? s.screen ?? '').toLowerCase();
+  const m = String(s.mode ?? s.scene ?? s.phase ?? s.screen ?? '').toLowerCase();
   if (m === 'win' || m === 'victory' || m === 'clear' || m === 'cleared') return 'win';
   if (m === 'lose' || m === 'loss' || m === 'defeat' || m === 'gameover' || m === 'game_over' || m === 'dead') return 'lose';
   if ((Boolean(s.over) || m === 'results') && s.won === false) return 'lose';
@@ -582,6 +683,8 @@ const SILENT_AUDIO_INIT = () => {
 const HEADLESS_SIM_INIT = () => {
   window.__OG_SIM_PAUSED_RAF = false;
   window.__OG_SIM_NO_RENDER = true;
+  window.__noAutoPause = true;
+  window.__nopause = true;
   const origRaf = window.requestAnimationFrame.bind(window);
   window.requestAnimationFrame = (cb) => {
     if (window.__OG_SIM_PAUSED_RAF) return 0;
@@ -936,14 +1039,15 @@ async function captureStatesSheet(browser, baseUrl, stateSteps, outDir, relPath,
 }
 
 /**
- * Run a user-provided bot function across multiple skill levels using fast fixed-step
+ * Run a user-provided bot function across named plans and/or speed levels using fast fixed-step
  * simulation (`window.__game.step(dt)` + `window.__game.state()`) with rendering & audio disabled.
  */
-async function runBotSimulation(browser, baseUrl, botBundleCode, botDisplayPath, skills, opts) {
+async function runBotSimulation(browser, baseUrl, botBundleCode, botDisplayPath, planConfig, opts) {
   const t0 = Date.now();
   const dt = Number.isFinite(opts.dt) && opts.dt > 0 ? opts.dt : 1 / 60;
   const maxTime = Number.isFinite(opts.maxTime) && opts.maxTime > 0 ? opts.maxTime : 600;
   const baseSeed = Number.isFinite(opts.seed) ? opts.seed : 1337;
+  const { plans, speeds, runSpecs } = planConfig;
 
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
   const page = await context.newPage();
@@ -975,54 +1079,73 @@ async function runBotSimulation(browser, baseUrl, botBundleCode, botDisplayPath,
         missingStep: true,
         missingState: !hookCheck.hasState,
         botFile: botDisplayPath,
+        ...(plans.length > 0 ? { plans } : {}),
+        speeds,
         simMs: Date.now() - t0,
         dt: +dt.toFixed(6),
         maxTime,
         runs: [],
+        warnings: [],
         errors,
       };
     }
 
     const runs = [];
-    for (let si = 0; si < skills.length; si++) {
-      const skill = skills[si];
-      const level = skills.length > 1 ? +(si / (skills.length - 1)).toFixed(3) : 0.5;
-      const profile = resolveSkillProfile(skill, si, skills, opts.skillProfiles);
-      const seed = baseSeed + si * 10007;
+    for (let ri = 0; ri < runSpecs.length; ri++) {
+      const { plan, skill, speed, speedIndex } = runSpecs[ri];
+      const level = speeds.length > 1 ? +(speedIndex / (speeds.length - 1)).toFixed(3) : 0.5;
+      const profile = resolveSkillProfile(skill, speedIndex, speeds, opts.skillProfiles);
+      const seed = baseSeed + speedIndex * 10007;
+      const skipBot = plan !== null && isNothingPlan(plan);
 
-      if (si > 0 && !hookCheck.hasReset) {
+      if (ri > 0 && !hookCheck.hasReset) {
         await page.reload({ waitUntil: 'domcontentloaded', timeout: 25000 });
         await waitForGameBoot(page, waitHookMs, { frames: 2, hookFirst: true });
       }
 
-      const runRes = await page.evaluate(async ({ bundleCode, extractResultSrc, skill, level, skillIndex, skills, rateHz, delay, dt, maxTime, seed }) => {
+      const runRes = await page.evaluate(async ({
+        bundleCode, extractResultSrc, summarizeStateSrc, plan, plans, skipBot,
+        skill, speed, level, skillIndex, skills, rateHz, delay, dt, maxTime, seed,
+      }) => {
         // Halt rAF rendering and no-op Canvas/WebGL draw calls during headless simulation
         window.__OG_SIM_PAUSED_RAF = true;
         window.__OG_SIM_NO_RENDER = true;
+        window.__noAutoPause = true;
+        window.__nopause = true;
 
         const g = window.__game;
         if (typeof g.go?.play === 'function') await g.go.play();
         else if (typeof g.reset === 'function') await g.reset();
         else if (typeof g.newGame === 'function') await g.newGame();
 
-        // Evaluate bot bundle in a fresh closure per skill so module-level state resets cleanly
-        let mod;
-        try {
-          mod = new Function(`${bundleCode}\nreturn typeof __OG_BOT_MOD !== "undefined" ? __OG_BOT_MOD : undefined;`)();
-        } catch (err) {
-          return { skill, level, rateHz, delay, decisions: 0, result: 'error', error: `Bot load error: ${err?.message || err}`, time: 0, health: null, money: null, wave: null, steps: 0, waves: [], finalState: null };
-        }
+        const emptyRunErr = (error) => ({
+          plan, skill, speed, level, rateHz, delay, decisions: 0, result: 'error', error,
+          time: 0, health: null, money: null, wave: null, steps: 0,
+          summary: { stars: null, towers: null, kills: null, enemies: null, bossHp: null, hpLostTotal: 0, leaksWaves: [] },
+          waves: [], finalState: null,
+        });
 
-        const botFn = typeof mod === 'function' ? mod
-          : (typeof mod?.default === 'function' ? mod.default
-            : (typeof mod?.play === 'function' ? mod.play
-              : (typeof mod?.step === 'function' ? mod.step
-                : (typeof mod?.bot === 'function' ? mod.bot
-                  : (typeof mod?.default?.play === 'function' ? mod.default.play
-                    : (typeof mod?.default?.step === 'function' ? mod.default.step : null))))));
+        // Evaluate bot bundle in a fresh closure per run so module-level state resets cleanly
+        let botFn = null;
+        if (!skipBot) {
+          let mod;
+          try {
+            mod = new Function(`${bundleCode}\nreturn typeof __OG_BOT_MOD !== "undefined" ? __OG_BOT_MOD : undefined;`)();
+          } catch (err) {
+            return emptyRunErr(`Bot load error: ${err?.message || err}`);
+          }
 
-        if (typeof botFn !== 'function') {
-          return { skill, level, rateHz, delay, decisions: 0, result: 'error', error: 'Bot module must export a function (default, play, or step).', time: 0, health: null, money: null, wave: null, steps: 0, waves: [], finalState: null };
+          botFn = typeof mod === 'function' ? mod
+            : (typeof mod?.default === 'function' ? mod.default
+              : (typeof mod?.play === 'function' ? mod.play
+                : (typeof mod?.step === 'function' ? mod.step
+                  : (typeof mod?.bot === 'function' ? mod.bot
+                    : (typeof mod?.default?.play === 'function' ? mod.default.play
+                      : (typeof mod?.default?.step === 'function' ? mod.default.step : null))))));
+
+          if (typeof botFn !== 'function') {
+            return emptyRunErr('Bot module must export a function (default, play, or step).');
+          }
         }
 
         // Mulberry32 deterministic PRNG
@@ -1062,6 +1185,7 @@ async function runBotSimulation(browser, baseUrl, botBundleCode, botDisplayPath,
         };
 
         const extractResult = new Function(`return (${extractResultSrc});`)();
+        const summarizeState = new Function(`return (${summarizeStateSrc});`)();
 
         const numOrNull = (v) => (typeof v === 'number' && Number.isFinite(v) ? +v.toFixed(1) : null);
         const getWave = (s) => (s?.wave ?? s?.level ?? s?.stage ?? null);
@@ -1079,17 +1203,17 @@ async function runBotSimulation(browser, baseUrl, botBundleCode, botDisplayPath,
         const decisionDt = 1 / rateHz;
         let nextDecisionT = decisionDt;
         const maxSteps = Math.ceil(maxTime / dt) + 5;
-        const waves = [];
+        const rawWaves = [];
         let lastWave = Symbol('none');
 
         // Lightweight ring-buffer of recent state() snapshots stamped by sim time for reaction delay
-        const sampleDt = delay > 0 ? Math.min(0.05, Math.max(dt, delay / 6)) : Infinity;
+        const sampleDt = !skipBot && delay > 0 ? Math.min(0.05, Math.max(dt, delay / 6)) : Infinity;
         const keepSpan = delay + sampleDt * 3;
         const stateHistory = [];
         let lastSampleT = -Infinity;
 
         const pushHistory = (t, s) => {
-          if (delay <= 0) return;
+          if (skipBot || delay <= 0) return;
           if (stateHistory.length > 0 && t - lastSampleT < sampleDt - 1e-9) return;
           lastSampleT = t;
           stateHistory.push({ t, state: cloneSnapshot(s) });
@@ -1118,13 +1242,55 @@ async function runBotSimulation(browser, baseUrl, botBundleCode, botDisplayPath,
         const recordWave = (s, forceUpdate = false) => {
           const w = getWave(s);
           if (w === null || w === undefined) return;
-          const entry = { wave: w, time: getTime(s, simT), health: getHealth(s), money: getMoney(s) };
+          const curHp = getHealth(s);
+          const meta = summarizeState(s);
+          const entry = {
+            wave: w,
+            time: getTime(s, simT),
+            health: curHp,
+            money: getMoney(s),
+            startHealth: curHp,
+            hpLost: 0,
+            ...(meta.towers !== null ? { towers: meta.towers } : {}),
+            ...(meta.kills !== null ? { kills: meta.kills } : {}),
+          };
           if (w !== lastWave) {
+            if (rawWaves.length > 0) {
+              const prev = rawWaves[rawWaves.length - 1];
+              if (prev.startHealth !== null && curHp !== null) {
+                prev.hpLost = Math.max(0, +(prev.startHealth - curHp).toFixed(1));
+              }
+            }
             lastWave = w;
-            waves.push(entry);
-          } else if (forceUpdate && waves.length > 0) {
-            waves[waves.length - 1] = entry;
+            rawWaves.push(entry);
+          } else if (forceUpdate && rawWaves.length > 0) {
+            const prev = rawWaves[rawWaves.length - 1];
+            const startHp = prev.startHealth;
+            const lost = startHp !== null && curHp !== null
+              ? Math.max(0, +(startHp - curHp).toFixed(1))
+              : prev.hpLost;
+            rawWaves[rawWaves.length - 1] = { ...entry, startHealth: startHp, hpLost: lost };
           }
+        };
+
+        const finalizeWavesAndSummary = (finalState) => {
+          const waves = rawWaves.map((w) => {
+            const out = { wave: w.wave, time: w.time, health: w.health, money: w.money };
+            if (w.hpLost > 0) out.hpLost = w.hpLost;
+            if (w.towers !== undefined) out.towers = w.towers;
+            if (w.kills !== undefined) out.kills = w.kills;
+            return out;
+          });
+          const leaksWaves = waves
+            .filter((w) => typeof w.hpLost === 'number' && w.hpLost > 0)
+            .map((w) => ({ wave: w.wave, hpLost: w.hpLost }));
+          const hpLostTotal = +leaksWaves.reduce((acc, x) => acc + x.hpLost, 0).toFixed(1);
+          const summary = {
+            ...summarizeState(finalState),
+            hpLostTotal,
+            leaksWaves,
+          };
+          return { waves, summary };
         };
 
         const doStep = (sec = dt) => {
@@ -1153,7 +1319,10 @@ async function runBotSimulation(browser, baseUrl, botBundleCode, botDisplayPath,
         };
 
         const api = {
+          plan,
+          plans,
           skill,
+          speed,
           level,
           skillIndex,
           skills,
@@ -1183,14 +1352,17 @@ async function runBotSimulation(browser, baseUrl, botBundleCode, botDisplayPath,
             result = extractResult(curState);
             if (result) break;
 
-            if (simT + 1e-9 >= nextDecisionT) {
+            if (!skipBot && simT + 1e-9 >= nextDecisionT) {
               const delayed = getDelayedState(simT, curState);
               api.t = +simT.toFixed(6);
               api.stateTime = +delayed.stateTime.toFixed(6);
               api.tick = decisions;
               steppedThisCall = 0;
 
-              const ret = botFn(delayed.state, api);
+              const stateArg = plan !== null && delayed.state && typeof delayed.state === 'object'
+                ? { ...delayed.state, plan }
+                : delayed.state;
+              const ret = botFn(stateArg, api, plan);
               const resolved = ret && typeof ret.then === 'function' ? await ret : ret;
               decisions++;
 
@@ -1222,8 +1394,11 @@ async function runBotSimulation(browser, baseUrl, botBundleCode, botDisplayPath,
             if (result) break;
           }
         } catch (err) {
+          const { waves, summary } = finalizeWavesAndSummary(curState);
           return {
+            plan,
             skill,
+            speed,
             level,
             rateHz,
             delay,
@@ -1235,6 +1410,7 @@ async function runBotSimulation(browser, baseUrl, botBundleCode, botDisplayPath,
             money: getMoney(curState),
             wave: getWave(curState),
             steps,
+            summary,
             waves,
             finalState: null,
           };
@@ -1246,9 +1422,12 @@ async function runBotSimulation(browser, baseUrl, botBundleCode, botDisplayPath,
 
         let cleanFinal = null;
         try { cleanFinal = JSON.parse(JSON.stringify(curState)); } catch { cleanFinal = null; }
+        const { waves, summary } = finalizeWavesAndSummary(curState);
 
         return {
+          plan,
           skill,
+          speed,
           level,
           rateHz,
           delay,
@@ -1259,16 +1438,35 @@ async function runBotSimulation(browser, baseUrl, botBundleCode, botDisplayPath,
           money: getMoney(curState),
           wave: getWave(curState),
           steps,
+          summary,
           waves,
           finalState: cleanFinal,
         };
-      }, { bundleCode: botBundleCode, extractResultSrc: extractBotResult.toString(), skill, level, skillIndex: si, skills, rateHz: profile.rateHz, delay: profile.delay, dt, maxTime, seed });
+      }, {
+        bundleCode: botBundleCode,
+        extractResultSrc: extractBotResult.toString(),
+        summarizeStateSrc: summarizeBotState.toString(),
+        plan,
+        plans: plans.length > 0 ? plans : null,
+        skipBot,
+        skill,
+        speed,
+        level,
+        skillIndex: speedIndex,
+        skills: speeds,
+        rateHz: profile.rateHz,
+        delay: profile.delay,
+        dt,
+        maxTime,
+        seed,
+      });
 
       runs.push(runRes);
-      if (runRes.error) errors.push(`${skill}: ${runRes.error}`);
+      if (runRes.error) errors.push(`${plan ? `${plan}/${skill}` : skill}: ${runRes.error}`);
     }
 
-    const warning = checkBotSkillsAlike(runs);
+    const botWarnings = checkBotOutcomes(runs);
+    const warning = botWarnings.length > 0 ? botWarnings.join(' | ') : null;
 
     return {
       ok: errors.length === 0,
@@ -1276,10 +1474,13 @@ async function runBotSimulation(browser, baseUrl, botBundleCode, botDisplayPath,
       missingStep: false,
       missingState: !hookCheck.hasState,
       botFile: botDisplayPath,
+      ...(plans.length > 0 ? { plans } : {}),
+      speeds,
       simMs: Date.now() - t0,
       dt: +dt.toFixed(6),
       maxTime,
       runs,
+      warnings: botWarnings,
       ...(warning ? { warning } : {}),
       errors,
     };
@@ -1453,8 +1654,16 @@ export async function runPlaytest(targetArg, opts = {}) {
 
   const stateSteps = parseStateSteps(opts.states);
   const goStateNames = stateSteps.filter((s) => s.type === 'go').map((s) => s.name);
-  const skillsList = parseCsvList(opts.skills);
-  const skills = skillsList.length > 0 ? skillsList : DEFAULT_SKILLS;
+  const plans = opts.plans === true ? [...DEFAULT_PLANS] : parseCsvList(opts.plans);
+  const rawSpeeds = parseCsvList(opts.speed);
+  const rawSkills = parseCsvList(opts.skills);
+  const explicitSpeeds = rawSpeeds.length > 0 ? rawSpeeds : rawSkills;
+  const speeds = plans.length > 0
+    ? (explicitSpeeds.length > 0 ? explicitSpeeds : ['normal'])
+    : (explicitSpeeds.length > 0 ? explicitSpeeds : DEFAULT_SKILLS);
+  const runSpecs = plans.length > 0
+    ? plans.flatMap((plan) => speeds.map((speed, speedIndex) => ({ plan, skill: speed, speed, speedIndex })))
+    : speeds.map((speed, speedIndex) => ({ plan: null, skill: speed, speed, speedIndex }));
 
   let botBundleCode = null;
   let botDisplayPath = null;
@@ -1462,6 +1671,13 @@ export async function runPlaytest(targetArg, opts = {}) {
     const botAbs = resolveBotPath(opts.bot, displayBase, target.rootDir);
     botDisplayPath = relPath(botAbs);
     botBundleCode = await compileBotBundle(botAbs);
+  } else if (plans.length > 0) {
+    if (plans.every(isNothingPlan)) {
+      botDisplayPath = '(built-in nothing)';
+      botBundleCode = 'var __OG_BOT_MOD = () => {};';
+    } else {
+      throw codedError('MISSING_BOT', 'Missing bot file path for --plans.', 'Pass --bot <path/to/bot.js> along with --plans.');
+    }
   }
 
   const bundleBytes = fs.statSync(target.htmlPath).size;
@@ -1746,7 +1962,7 @@ export async function runPlaytest(targetArg, opts = {}) {
       const maxTimeVal = Number.isFinite(Number(opts.botMaxTime)) && Number(opts.botMaxTime) > 0 ? Number(opts.botMaxTime) : 600;
       const runBot = botBundleCode
         ? (hookInfo.hasGame && hookInfo.hasStep
-            ? runBotSimulation(browser, baseUrl, botBundleCode, botDisplayPath, skills, {
+            ? runBotSimulation(browser, baseUrl, botBundleCode, botDisplayPath, { plans, speeds, runSpecs }, {
                 dt: opts.botDt ? Number(opts.botDt) : undefined,
                 maxTime: opts.botMaxTime ? Number(opts.botMaxTime) : undefined,
                 seed: opts.seed ? Number(opts.seed) : undefined,
@@ -1761,10 +1977,13 @@ export async function runPlaytest(targetArg, opts = {}) {
                 missingStep: true,
                 missingState: !hookInfo.hasState,
                 botFile: botDisplayPath,
+                ...(plans.length > 0 ? { plans } : {}),
+                speeds,
                 simMs: 0,
                 dt: +dtVal.toFixed(6),
                 maxTime: maxTimeVal,
                 runs: [],
+                warnings: [],
                 errors: [],
               }))
         : Promise.resolve(undefined);
@@ -1784,7 +2003,9 @@ export async function runPlaytest(targetArg, opts = {}) {
       missingState: Boolean(botResult?.missingState || (botBundleCode && !hookInfo.hasState)),
     });
 
-    const botWarning = botResult && !botResult.skipped ? (botResult.warning || null) : null;
+    const botRan = Boolean(botResult && !botResult.skipped);
+    const botWarnings = botRan ? (botResult.warnings || []) : [];
+    const botWarning = botWarnings.length > 0 ? botWarnings.join(' | ') : null;
 
     const warnings = [];
     const failures = [];
@@ -1801,7 +2022,7 @@ export async function runPlaytest(targetArg, opts = {}) {
     if (botResult?.skipped) warnings.push(`Bot skipped: ${botResult.reason}`);
     if (botResult && !botResult.skipped && botResult.missingState) warnings.push('Missing window.__game.state() hook: bot receives empty state.');
     if (botResult?.errors?.length) warnings.push(`Bot error(s): ${botResult.errors[0]}`);
-    if (botWarning) warnings.push(`WARN: ${botWarning}`);
+    for (const w of botWarnings) warnings.push(`WARN: ${w}`);
 
     return {
       ok: failures.length === 0,
@@ -1821,6 +2042,7 @@ export async function runPlaytest(targetArg, opts = {}) {
       shots,
       ...(statesResult ? { states: statesResult } : {}),
       ...(botResult ? { bot: botResult } : {}),
+      ...(botRan ? { botWarnings } : {}),
       ...(botWarning ? { botWarning } : {}),
       ...(hookHint ? { hookHint } : {}),
       warnings,
@@ -1833,32 +2055,86 @@ export async function runPlaytest(targetArg, opts = {}) {
   }
 }
 
+function formatRunDetail(r) {
+  const s = r.summary;
+  if (!s) return '-';
+  const parts = [];
+  if (typeof s.stars === 'number' && s.stars > 0) parts.push(`${s.stars}*`);
+  if (typeof s.towers === 'number') parts.push(`${s.towers}tw`);
+  if (typeof s.kills === 'number') parts.push(`${s.kills}k`);
+  if (typeof s.bossHp === 'number' && s.bossHp > 0) parts.push(`boss:${s.bossHp}`);
+  if (r.result !== 'win' && typeof s.enemies === 'number' && s.enemies > 0) parts.push(`${s.enemies}e`);
+  return parts.join(' ') || '-';
+}
+
+function formatWaveTrace(waves) {
+  const list = (waves || []).slice(0, 12).map((w) => {
+    const wh = w.health === null || w.health === undefined ? '-' : Math.round(w.health);
+    const wm = w.money === null || w.money === undefined ? '-' : Math.round(w.money);
+    const wt = w.time === null || w.time === undefined ? '' : `@${Math.round(w.time)}`;
+    return `${w.wave}${wt}:${wh}/${wm}`;
+  });
+  if ((waves || []).length > 12) list.push('...');
+  return list.join(' ') || '-';
+}
+
 function formatBotLines(bot) {
   if (!bot) return [];
   if (bot.skipped) return [`  Bot: skipped (${bot.reason})`];
   const simSec = (bot.simMs / 1000).toFixed(1);
-  const lines = [
-    `  Bot (${bot.runs.length} skill(s), ${simSec}s sim, ${bot.botFile}):`,
-    `    ${'skill'.padEnd(9)} ${'rate'.padStart(5)} ${'delay'.padStart(5)}  ${'result'.padEnd(7)} ${'time'.padStart(5)} ${'hp'.padStart(4)} ${'money'.padStart(6)}  waves (w:hp/$)`,
-  ];
-  for (const r of bot.runs) {
-    const sk = String(r.skill).slice(0, 9).padEnd(9);
-    const rt = (typeof r.rateHz === 'number' ? `${r.rateHz}Hz` : '-').padStart(5);
-    const dl = (typeof r.delay === 'number' ? `${r.delay.toFixed(2)}s` : '-').padStart(5);
-    const res = String(r.result).slice(0, 7).padEnd(7);
-    const tm = `${Math.round(r.time ?? 0)}s`.padStart(5);
-    const hp = (r.health === null || r.health === undefined ? '-' : String(Math.round(r.health))).padStart(4);
-    const mn = (r.money === null || r.money === undefined ? '-' : String(Math.round(r.money))).padStart(6);
-    const wList = (r.waves || []).slice(0, 12).map((w) => {
-      const wh = w.health === null || w.health === undefined ? '-' : Math.round(w.health);
-      const wm = w.money === null || w.money === undefined ? '-' : Math.round(w.money);
-      return `${w.wave}:${wh}/${wm}`;
-    });
-    if ((r.waves || []).length > 12) wList.push('...');
-    lines.push(`    ${sk} ${rt} ${dl}  ${res} ${tm} ${hp} ${mn}  ${wList.join(' ') || '-'}`);
+  const hasPlans = Array.isArray(bot.plans) && bot.plans.length > 0;
+  const multiSpeed = hasPlans && Array.isArray(bot.speeds) && bot.speeds.length > 1;
+  const lines = [];
+
+  if (hasPlans) {
+    const detStrings = bot.runs.map((r) => formatRunDetail(r));
+    const detW = Math.min(28, Math.max(6, ...detStrings.map((s) => s.length)));
+    if (multiSpeed) {
+      lines.push(`  Bot (${bot.plans.length} plan(s) x ${bot.speeds.length} speed(s), ${simSec}s sim, ${bot.botFile}):`);
+      lines.push(`    ${'plan'.padEnd(9)} ${'speed'.padEnd(7)}  ${'result'.padEnd(7)} ${'wave'.padStart(4)} ${'time'.padStart(5)} ${'hp'.padStart(4)} ${'money'.padStart(6)}  ${'detail'.padEnd(detW)}  waves (w@t:hp/$)`);
+    } else {
+      const r0 = bot.runs[0];
+      const sp = r0?.speed || r0?.skill || bot.speeds?.[0] || 'normal';
+      const rt = typeof r0?.rateHz === 'number' ? `${r0.rateHz}Hz` : '-';
+      const dl = typeof r0?.delay === 'number' ? `${r0.delay.toFixed(2)}s` : '-';
+      lines.push(`  Bot (${bot.plans.length} plan(s), speed ${sp} ${rt}/${dl}, ${simSec}s sim, ${bot.botFile}):`);
+      lines.push(`    ${'plan'.padEnd(9)}  ${'result'.padEnd(7)} ${'wave'.padStart(4)} ${'time'.padStart(5)} ${'hp'.padStart(4)} ${'money'.padStart(6)}  ${'detail'.padEnd(detW)}  waves (w@t:hp/$)`);
+    }
+    for (let i = 0; i < bot.runs.length; i++) {
+      const r = bot.runs[i];
+      const pl = String(r.plan ?? '-').slice(0, 9).padEnd(9);
+      const spCol = multiSpeed ? ` ${String(r.speed ?? r.skill).slice(0, 7).padEnd(7)}` : '';
+      const res = String(r.result).slice(0, 7).padEnd(7);
+      const wv = (r.wave === null || r.wave === undefined ? '-' : String(r.wave)).padStart(4);
+      const tm = `${Math.round(r.time ?? 0)}s`.padStart(5);
+      const hp = (r.health === null || r.health === undefined ? '-' : String(Math.round(r.health))).padStart(4);
+      const mn = (r.money === null || r.money === undefined ? '-' : String(Math.round(r.money))).padStart(6);
+      const det = detStrings[i].slice(0, detW).padEnd(detW);
+      lines.push(`    ${pl}${spCol}  ${res} ${wv} ${tm} ${hp} ${mn}  ${det}  ${formatWaveTrace(r.waves)}`);
+    }
+  } else {
+    const detStrings = bot.runs.map((r) => formatRunDetail(r));
+    const detW = Math.min(28, Math.max(6, ...detStrings.map((s) => s.length)));
+    lines.push(`  Bot (${bot.runs.length} skill(s), ${simSec}s sim, ${bot.botFile}):`);
+    lines.push(`    ${'skill'.padEnd(9)} ${'rate'.padStart(5)} ${'delay'.padStart(5)}  ${'result'.padEnd(7)} ${'wave'.padStart(4)} ${'time'.padStart(5)} ${'hp'.padStart(4)} ${'money'.padStart(6)}  ${'detail'.padEnd(detW)}  waves (w@t:hp/$)`);
+    for (let i = 0; i < bot.runs.length; i++) {
+      const r = bot.runs[i];
+      const sk = String(r.skill).slice(0, 9).padEnd(9);
+      const rt = (typeof r.rateHz === 'number' ? `${r.rateHz}Hz` : '-').padStart(5);
+      const dl = (typeof r.delay === 'number' ? `${r.delay.toFixed(2)}s` : '-').padStart(5);
+      const res = String(r.result).slice(0, 7).padEnd(7);
+      const wv = (r.wave === null || r.wave === undefined ? '-' : String(r.wave)).padStart(4);
+      const tm = `${Math.round(r.time ?? 0)}s`.padStart(5);
+      const hp = (r.health === null || r.health === undefined ? '-' : String(Math.round(r.health))).padStart(4);
+      const mn = (r.money === null || r.money === undefined ? '-' : String(Math.round(r.money))).padStart(6);
+      const det = detStrings[i].slice(0, detW).padEnd(detW);
+      lines.push(`    ${sk} ${rt} ${dl}  ${res} ${wv} ${tm} ${hp} ${mn}  ${det}  ${formatWaveTrace(r.waves)}`);
+    }
   }
-  if (bot.warning) {
-    lines.push(`  WARN: ${bot.warning}`);
+
+  const botWarns = Array.isArray(bot.warnings) ? bot.warnings : (bot.warning ? [bot.warning] : []);
+  for (const w of botWarns) {
+    lines.push(`  WARN: ${w}`);
   }
   return lines;
 }
@@ -1877,26 +2153,27 @@ const HELP_TEXT = [
   '  --duration <n>   Active input sec, 2-30 (default: 6)',
   '  --lang2 <code>   Fallback ?lang=<code> if no on-screen lang toggle exists',
   '  --states <list>  Any go.<name>, click:XxY, key:K, wait:S, shot:L -> states-sheet.jpg',
-  '  --bot <file>     JS fn(delayedState, api) run at skill rateHz & reaction delay',
-  '  --skills <list>  Skill levels for --bot (default: novice,normal,skilled)',
-  '  --bot-max-time   Max simulated game sec per skill (default: 600)',
+  '  --bot <file>     JS fn(state, api) run in headless sim; gets plan, speed, rateHz, delay',
+  '  --plans <list>   Named plans (e.g. good,poor,nothing; 1 row/plan, built-in nothing)',
+  '  --speed <list>   Bot speed preset(s) (default: normal with --plans; alias --skills)',
+  '  --skills <list>  Skill speeds for --bot without --plans (default: novice,normal,skilled)',
+  '  --bot-max-time   Max simulated game sec per run (default: 600)',
   '  --allow-network  Allow external HTTP requests (default: block & fail)',
   '  --json           Emit pure JSON to stdout (<25-line text summary otherwise)',
   '  -h, --help       Show this help and exit 0',
   '',
-  'Optional hook (works identically without it):',
-  '  window.__game = { step(dt), state(), go: { title(), play(), ...anyName() } }',
+  'Hook (optional): window.__game = { step(dt), state(), go: { title(), play(), ... } }',
   '',
   'Pass/Fail (exit 1 on fail):',
-  '  Fail: console/page error, external req (unless --allow-network), <canvas> <320x200, FPS <25.',
-  '  Warn: Escape pause failed, leaked CJK HUD, no AudioContext, missing hook, all skills alike.',
+  '  Fail: console/page error, external req, <canvas> <320x200, FPS <25.',
+  '  Warn: Escape pause, CJK leak, no Audio, missing hook, poor/nothing wins, good loses, alike.',
   '',
   'Shots: 01-title.png, 02-title-lang2.png, 03-play-start.png, 04-play-active.png,',
   '  05-pause.png, states-sheet.jpg (--states).',
   '',
   'JSON: { ok, target, bundleMB, bootMs, canvas, fps, consoleErrors, pageErrors,',
   '  externalRequests, audioContexts, localStorageKeys, escapePaused, pauseDetectedBy,',
-  '  langToggle, shots, states?, bot?, botWarning?, hookHint?, warnings, failures }',
+  '  langToggle, shots, states?, bot?, botWarnings?, botWarning?, hookHint?, warnings, failures }',
   '',
   'Env: CHROME_BIN or PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH.',
   'Exports: findBrowserExecutable, runPlaytest, detectEscapePause, resolvePlaytestTarget.',
@@ -1919,6 +2196,8 @@ async function main() {
       allowNetwork: Boolean(args['allow-network']),
       states: typeof args.states === 'string' ? args.states : undefined,
       bot: typeof args.bot === 'string' ? args.bot : (args.bot === true ? '' : undefined),
+      plans: typeof args.plans === 'string' ? args.plans : (args.plans === true ? true : undefined),
+      speed: typeof args.speed === 'string' ? args.speed : undefined,
       skills: typeof args.skills === 'string' ? args.skills : undefined,
       botMaxTime: args['bot-max-time'] ? Number(args['bot-max-time']) : undefined,
       botDt: args['bot-dt'] ? Number(args['bot-dt']) : undefined,
@@ -1943,9 +2222,8 @@ async function main() {
       if (d.bot) {
         lines.push(...formatBotLines(d.bot));
       }
-      const extraWarnings = d.botWarning
-        ? d.warnings.filter((w) => w !== `WARN: ${d.botWarning}`)
-        : d.warnings;
+      const botWarnSet = new Set((d.botWarnings || []).map((w) => `WARN: ${w}`));
+      const extraWarnings = d.warnings.filter((w) => !botWarnSet.has(w));
       if (extraWarnings.length) {
         lines.push(`  Warnings: ${extraWarnings.join(' | ')}`);
       }
