@@ -1,13 +1,10 @@
-# OpenGames
+# OpenGames (retired)
 
-> **Retired: no longer useful for new games.** Coding agents now package and test games by themselves. Use [OpenVFX](https://openvfx.ai/llms.txt) for effects and [OpenAssets](https://openvfx.ai/assets/llms.txt) for art, models and sound.
+> Retired: do not use for new games. Coding agents now package and test games by themselves.
 
-> MIT-licensed helpers for AI coding agents that build browser games in plain WebGL2, Canvas2D or Three.js. No engine. The output is one offline HTML file.
+Use these instead:
 
-- [AGENTS.md](https://github.com/open-era/OpenGames/blob/main/AGENTS.md): build rules and commands
-- [Playtest checker](https://github.com/open-era/OpenGames/blob/main/docs/PLAYTEST.md): `node tools/playtest.mjs <dist/index.html> --json` runs the game in headless Chrome or Edge, reports errors, network requests, frame rate, audio, pause and saved data, and takes screenshots
-- [Sculta 3D models](https://github.com/open-era/OpenGames/blob/main/docs/SCULTA.md): `node tools/sculta.mjs batch games/<slug> --no-gzip --json`
-- [Benchmark](https://github.com/open-era/OpenGames/blob/main/docs/BENCHMARK.md): one game, one run per arm; final blind quality was a tie
-- Local preview: `node tools/serve.mjs [path] --port 8080`
-- Optional effects: https://openvfx.ai/llms.txt
-- Optional CC0 assets: https://openvfx.ai/assets/llms.txt (Search by keyword; never download a pack or category list.)
+- [OpenVFX guide](https://openvfx.ai/llms.txt): game visual effects
+- [OpenAssets guide](https://openvfx.ai/assets/llms.txt): free CC0 art, 3D models and sound
+
+The old code is kept for reference only: [README](https://github.com/open-era/OpenGames/blob/main/README.md)

@@ -1,5 +1,7 @@
 # OpenGames v2 A/B Benchmark
 
+> **OpenGames is retired: do not use it for new games.** Use [OpenVFX](https://openvfx.ai/llms.txt) for effects and [OpenAssets](https://openvfx.ai/assets/llms.txt) for art, models and sound. This page is kept for reference.
+
 One model (Gemini Neon High) built the same 3D browser game, "Kestrel Spire" (three sky worlds, bosses, telegraphed beams, cockpit HUD, WebAudio, saving, `en` and `zh`), with and without OpenGames. Arm A is a control with no library: vanilla WebGL2, Banana 3 images and the Sculta CLI. The B arms are successive versions of OpenGames.
 
 How to read the table:

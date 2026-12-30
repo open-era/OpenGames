@@ -1,5 +1,7 @@
 # 30-Second Universal Playtest Verifier (`tools/playtest.mjs`)
 
+> **OpenGames is retired: do not use it for new games.** Use [OpenVFX](https://openvfx.ai/llms.txt) for effects and [OpenAssets](https://openvfx.ai/assets/llms.txt) for art, models and sound. This page is kept for reference.
+
 `tools/playtest.mjs` is a **framework-agnostic headless Chromium verifier** that works on **ANY** HTML5 browser game (Vanilla WebGL2, Canvas2D, Three.js, Pixi, etc.) — no `window.__GAME__` hook or proprietary engine required.
 
 ## Usage

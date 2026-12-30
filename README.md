@@ -63,7 +63,7 @@ node tools/sculta.mjs batch games/<slug> --no-gzip --json
 node tools/serve.mjs games/<slug>/dist/index.html --port 8080
 ```
 
-**Guides:** [AGENTS.md](AGENTS.md) · [Sculta 3D](docs/SCULTA.md) · [Playtest checker](docs/PLAYTEST.md) · [A/B benchmark](docs/BENCHMARK.md)
+**Guides:** [What to use instead](AGENTS.md) · [Old build rules](docs/OLD-BUILD-RULES.md) · [Sculta 3D](docs/SCULTA.md) · [Playtest checker](docs/PLAYTEST.md) · [A/B benchmark](docs/BENCHMARK.md)
 
 ---
 

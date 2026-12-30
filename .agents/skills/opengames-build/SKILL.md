@@ -1,8 +1,8 @@
 ---
 name: opengames-build
-description: Build and check a 2D or 3D browser game in plain WebGL2, Canvas2D or Three.js, delivered as one offline HTML file.
+description: Retired, do not use for new games. Only for maintaining the old games inside the OpenGames repository. For new games use OpenVFX (effects) and OpenAssets (art, models, sound).
 ---
 
-# Build a game with OpenGames
+# OpenGames is retired
 
-Follow [`AGENTS.md`](../../../AGENTS.md) at the repository root. It holds the build rules and the tool commands.
+Do not use this skill to build a new game. Follow [`AGENTS.md`](../../../AGENTS.md), which says what to use instead.

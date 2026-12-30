@@ -1,5 +1,7 @@
 # Sculta 3D Modeling Guide (Framework-Free)
 
+> **OpenGames is retired: do not use it for new games.** Use [OpenVFX](https://openvfx.ai/llms.txt) for effects and [OpenAssets](https://openvfx.ai/assets/llms.txt) for art, models and sound. This page is kept for reference.
+
 [Sculta](https://github.com/wrong-nebula/sculta) is a fast, pure-Rust / WASM headless 3D polyhedral & B-rep modeling engine (~5 ms per watertight `.glb` / `.glb.gz`, built-in 4-view studio PNG renders, automatic native/WASM detection). `tools/sculta.mjs` compiles `.sculta` scripts directly to **Y-up `.glb`** (or `.glb.gz`) for **Vanilla WebGL2** or **Three.js** with zero framework lock-in.
 
 ## 1. CLI Commands

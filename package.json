@@ -4,7 +4,7 @@
   "license": "MIT",
   "type": "module",
   "description": "Retired, use OpenVFX and OpenAssets instead. Helpers for AI coding agents that build offline browser games in plain WebGL2, Canvas2D or Three.js: a Playwright playtest checker, Sculta 3D model compilation and a local preview server.",
-  "homepage": "https://antgames.ai",
+  "homepage": "https://openvfx.ai/",
   "repository": {
     "type": "git",
     "url": "https://github.com/open-era/OpenGames.git"
