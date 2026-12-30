@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
 import { escapeInlineScript, escapeInlineStyle, packGame } from './pack.mjs';
 
 const PACK_CLI = fileURLToPath(new URL('./pack.mjs', import.meta.url));
@@ -149,4 +150,209 @@ test('pack CLI supports --help, 1-line summary, --out, and --json', async (t) =>
   assert.equal(data.out, 'out/packed.html');
   assert.ok(data.bytes > 100);
   assert.deepEqual(data.files, ['assets.js', 'vfx.js', 'game.js']);
+});
+
+const REPLACE_PATTERN_CSS = [
+  '/* replace tokens: $& $\' $` $$ $1 $01 $<name> */',
+  'body { background: #101828; }',
+  '.tag::after { content: "$& $\' $` $$ $1 $01 $<name>"; }',
+  '.dollar::before { content: "$$42 $& $\' $`"; }',
+].join('\n');
+
+const REPLACE_PATTERN_ASSETS_JS = [
+  'const price = 42;',
+  "const cost = '$& $` $\\' $$ $1';",
+  "const allPatternsSq = '$& $\\' $` $$ $1 $01 $<name>';",
+  'const allPatternsDq = "$& $\' $` $$ $1 $01 $<name>";',
+  'const allPatternsTmpl = `$& $\' \\` $$ $1 $01 $<name> $${price}`;',
+  'const trailingDollarTmpl = `$`;',
+  'const regexDemo = "xyabzw".replace(/(a)(?<name>b)/, "$&|$\'|$`|$$|$1|$01|$<name>");',
+  'globalThis.__PACK_ASSETS = {',
+  '  cost,',
+  '  allPatternsSq,',
+  '  allPatternsDq,',
+  '  allPatternsTmpl,',
+  '  trailingDollarTmpl,',
+  '  regexDemo,',
+  '};',
+].join('\n');
+
+const REPLACE_PATTERN_VFX_JS = [
+  '// $& $\' $` $$ $1 $01 $<name>',
+  'globalThis.__PACK_VFX = {',
+  '  fmt: (n) => `$${n} $& $\' \\` $$ $1 $01 $<name>`,',
+  '  raw: "$& $\' $` $$ $1 $01 $<name>",',
+  '};',
+].join('\n');
+
+const REPLACE_PATTERN_GAME_JS = [
+  'const cv = document.getElementById("game");',
+  'const dollar = `$`;',
+  'const priceTag = `$${100}`;',
+  'globalThis.__PACK_GAME = {',
+  '  canvasId: cv ? cv.id : null,',
+  '  dollar,',
+  '  priceTag,',
+  '  summary: `${globalThis.__PACK_VFX.raw} -> ${priceTag}`,',
+  '};',
+].join('\n');
+
+function extractTagBodies(html, tagName) {
+  const re = new RegExp(`<${tagName}\\b[^>]*>([\\s\\S]*?)<\\/${tagName}>`, 'gi');
+  const bodies = [];
+  let m;
+  while ((m = re.exec(html)) !== null) bodies.push(m[1]);
+  return bodies;
+}
+
+function assertReplacePatternsPreserved(html, { cssInBaseShell = false } = {}) {
+  const styleBodies = extractTagBodies(html, 'style');
+  assert.equal(styleBodies.length, 1, `expected 1 <style> block, got ${styleBodies.length}`);
+  if (cssInBaseShell) {
+    assert.ok(
+      styleBodies[0].endsWith(`\n${REPLACE_PATTERN_CSS}`),
+      'packed auto-shell <style> must end with exact unchanged CSS bytes',
+    );
+  } else {
+    assert.equal(
+      styleBodies[0],
+      `\n${REPLACE_PATTERN_CSS}\n`,
+      'packed <style> must contain exact unchanged CSS bytes',
+    );
+  }
+
+  const scriptBodies = extractTagBodies(html, 'script');
+  assert.equal(scriptBodies.length, 3, `expected 3 <script> blocks, got ${scriptBodies.length}`);
+  assert.equal(scriptBodies[0], `\n${REPLACE_PATTERN_ASSETS_JS}\n`, 'assets.js bytes must be unchanged');
+  assert.equal(scriptBodies[1], `\n${REPLACE_PATTERN_VFX_JS}\n`, 'vfx.js bytes must be unchanged');
+  assert.equal(scriptBodies[2], `\n${REPLACE_PATTERN_GAME_JS}\n`, 'game.js bytes must be unchanged');
+
+  const sandbox = {
+    document: { getElementById: (id) => ({ id }) },
+  };
+  sandbox.window = sandbox;
+  sandbox.globalThis = sandbox;
+  const ctx = vm.createContext(sandbox);
+  for (let i = 0; i < scriptBodies.length; i++) {
+    vm.runInContext(scriptBodies[i], ctx, { filename: `packed-${i}.js` });
+  }
+
+  assert.equal(ctx.__PACK_ASSETS.cost, "$& $` $' $$ $1");
+  assert.equal(ctx.__PACK_ASSETS.allPatternsSq, "$& $' $` $$ $1 $01 $<name>");
+  assert.equal(ctx.__PACK_ASSETS.allPatternsDq, "$& $' $` $$ $1 $01 $<name>");
+  assert.equal(ctx.__PACK_ASSETS.allPatternsTmpl, "$& $' ` $$ $1 $01 $<name> $42");
+  assert.equal(ctx.__PACK_ASSETS.trailingDollarTmpl, '$');
+  assert.equal(ctx.__PACK_ASSETS.regexDemo, 'xyab|zw|xy|$|a|a|bzw');
+  assert.equal(ctx.__PACK_VFX.raw, "$& $' $` $$ $1 $01 $<name>");
+  assert.equal(ctx.__PACK_VFX.fmt(99), "$99 $& $' ` $$ $1 $01 $<name>");
+  assert.equal(ctx.__PACK_GAME.canvasId, 'game');
+  assert.equal(ctx.__PACK_GAME.dollar, '$');
+  assert.equal(ctx.__PACK_GAME.priceTag, '$100');
+  assert.equal(ctx.__PACK_GAME.summary, "$& $' $` $$ $1 $01 $<name> -> $100");
+}
+
+test('packGame preserves String.replace $ patterns in JS and CSS for clean index.html without script tags', async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'og-pack-dollar-clean-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+
+  fs.writeFileSync(path.join(dir, 'index.html'), [
+    '<!doctype html>',
+    '<html lang="en">',
+    '<head><meta charset="utf-8"><title>Clean Shell</title></head>',
+    '<body><canvas id="game" width="1280" height="720"></canvas></body>',
+    '</html>',
+  ].join('\n'), 'utf8');
+  fs.writeFileSync(path.join(dir, 'style.css'), REPLACE_PATTERN_CSS, 'utf8');
+  fs.writeFileSync(path.join(dir, 'assets.js'), REPLACE_PATTERN_ASSETS_JS, 'utf8');
+  fs.writeFileSync(path.join(dir, 'vfx.js'), REPLACE_PATTERN_VFX_JS, 'utf8');
+  fs.writeFileSync(path.join(dir, 'game.js'), REPLACE_PATTERN_GAME_JS, 'utf8');
+
+  const res = packGame(dir, { cwd: dir });
+  assert.equal(res.ok, true);
+  assert.deepEqual(res.files, ['index.html', 'style.css', 'assets.js', 'vfx.js', 'game.js']);
+
+  const html = fs.readFileSync(path.join(dir, 'dist', 'index.html'), 'utf8');
+  assertReplacePatternsPreserved(html);
+});
+
+test('packGame preserves String.replace $ patterns in JS and CSS for index.html with script src and link stylesheet tags', async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'og-pack-dollar-tags-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+
+  fs.writeFileSync(path.join(dir, 'index.html'), [
+    '<!doctype html>',
+    '<html lang="en">',
+    '<head><meta charset="utf-8"><title>Tagged Shell</title>',
+    '<link rel="stylesheet" href="./style.css">',
+    '</head>',
+    '<body><canvas id="game" width="1280" height="720"></canvas>',
+    '<script src="assets.js"></script>',
+    '<script src="./vfx.js"></script>',
+    '<script src="game.js"></script>',
+    '</body>',
+    '</html>',
+  ].join('\n'), 'utf8');
+  fs.writeFileSync(path.join(dir, 'style.css'), REPLACE_PATTERN_CSS, 'utf8');
+  fs.writeFileSync(path.join(dir, 'assets.js'), REPLACE_PATTERN_ASSETS_JS, 'utf8');
+  fs.writeFileSync(path.join(dir, 'vfx.js'), REPLACE_PATTERN_VFX_JS, 'utf8');
+  fs.writeFileSync(path.join(dir, 'game.js'), REPLACE_PATTERN_GAME_JS, 'utf8');
+
+  const res = packGame(dir, { cwd: dir });
+  assert.equal(res.ok, true);
+  assert.deepEqual(res.files, ['index.html', 'style.css', 'assets.js', 'vfx.js', 'game.js']);
+
+  const html = fs.readFileSync(path.join(dir, 'dist', 'index.html'), 'utf8');
+  assertReplacePatternsPreserved(html);
+});
+
+test('packGame preserves String.replace $ patterns in JS and CSS when auto-generating shell without index.html', async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'og-pack-dollar-auto-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+
+  fs.writeFileSync(path.join(dir, 'style.css'), REPLACE_PATTERN_CSS, 'utf8');
+  fs.writeFileSync(path.join(dir, 'assets.js'), REPLACE_PATTERN_ASSETS_JS, 'utf8');
+  fs.writeFileSync(path.join(dir, 'vfx.js'), REPLACE_PATTERN_VFX_JS, 'utf8');
+  fs.writeFileSync(path.join(dir, 'game.js'), REPLACE_PATTERN_GAME_JS, 'utf8');
+
+  const res = packGame(dir, { cwd: dir });
+  assert.equal(res.ok, true);
+  assert.deepEqual(res.files, ['style.css', 'assets.js', 'vfx.js', 'game.js']);
+
+  const html = fs.readFileSync(path.join(dir, 'dist', 'index.html'), 'utf8');
+  assertReplacePatternsPreserved(html, { cssInBaseShell: true });
+});
+
+test('packGame clean shell handles CSS containing </body> alongside </style>, </script>, and $ patterns', async (t) => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'og-pack-dollar-edge-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+
+  fs.writeFileSync(path.join(dir, 'index.html'), [
+    '<!doctype html>',
+    '<html><HEAD><title>Edge</title></HEAD><BODY><canvas id="game"></canvas></BODY></html>',
+  ].join('\n'), 'utf8');
+  const css = '/* </body> </style> $& $\' $` $$ */\nbody::after { content: "$& $\' $` $$"; }';
+  const js = [
+    'const tag = "</script> $& $\' $` $$ $1 $01 $<name>";',
+    'const price = `$${7}`;',
+    'globalThis.__EDGE = { tag, price, solo: `$` };',
+  ].join('\n');
+  fs.writeFileSync(path.join(dir, 'style.css'), css, 'utf8');
+  fs.writeFileSync(path.join(dir, 'game.js'), js, 'utf8');
+
+  const res = packGame(dir, { cwd: dir });
+  assert.equal(res.ok, true);
+  const html = fs.readFileSync(path.join(dir, 'dist', 'index.html'), 'utf8');
+  const styles = extractTagBodies(html, 'style');
+  const scripts = extractTagBodies(html, 'script');
+  assert.equal(styles.length, 1);
+  assert.equal(scripts.length, 1);
+  assert.equal(styles[0], `\n${escapeInlineStyle(css)}\n`);
+  assert.equal(scripts[0], `\n${escapeInlineScript(js)}\n`);
+
+  const ctx = vm.createContext({ globalThis: {} });
+  ctx.globalThis = ctx;
+  vm.runInContext(scripts[0], ctx);
+  assert.equal(ctx.__EDGE.tag, "</script> $& $' $` $$ $1 $01 $<name>");
+  assert.equal(ctx.__EDGE.price, '$7');
+  assert.equal(ctx.__EDGE.solo, '$');
 });

@@ -411,14 +411,26 @@ export function packGame(dirArg, opts = {}) {
 
     if (indexIsCleanShell) {
       packedFiles.push('index.html', ...relList);
-      html = rawIndex;
-      if (cssText) {
-        const styleTag = `<style>\n${cssText}\n</style>\n`;
-        html = /<\/head>/i.test(html) ? html.replace(/<\/head>/i, `${styleTag}</head>`) : `${styleTag}${html}`;
+      let injectedStyle = false;
+      let injectedScripts = false;
+      html = rawIndex.replace(/<\/head>|<\/body>/gi, (m) => {
+        const lower = m.toLowerCase();
+        if (!injectedStyle && cssText && lower === '</head>') {
+          injectedStyle = true;
+          return `<style>\n${cssText}\n</style>\n${m}`;
+        }
+        if (!injectedScripts && lower === '</body>') {
+          injectedScripts = true;
+          return `${scriptBlocks}\n${m}`;
+        }
+        return m;
+      });
+      if (cssText && !injectedStyle) {
+        html = `<style>\n${cssText}\n</style>\n${html}`;
       }
-      html = /<\/body>/i.test(html)
-        ? html.replace(/<\/body>/i, `${scriptBlocks}\n</body>`)
-        : `${html}\n${scriptBlocks}\n`;
+      if (!injectedScripts) {
+        html = `${html}\n${scriptBlocks}\n`;
+      }
     } else {
       packedFiles.push(...relList);
       const title = escapeHtmlAttr(opts.title ? String(opts.title) : titleFromDir(dirAbs));
